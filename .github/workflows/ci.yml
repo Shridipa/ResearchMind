@@ -2,9 +2,9 @@ name: ResearchMind 2.0 CI/CD
 
 on:
   push:
-    branches: [main, develop, ResearchMind2.0]
+    branches: [main, develop, ResearchMind2.0, work/researchmind-stabilization]
   pull_request:
-    branches: [main, ResearchMind2.0]
+    branches: [main, ResearchMind2.0, work/researchmind-stabilization]
 
 env:
   REGISTRY: ghcr.io

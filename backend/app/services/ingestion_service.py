@@ -30,9 +30,11 @@ class IngestionService:
         document_name: str,
         uploaded_by: str,
         content: bytes,
+        job_id: str | None = None,
     ) -> dict:
-        job_id = str(uuid.uuid4())
-        demo_store.create_ingestion_job(job_id, document_id, workspace_id, document_name)
+        job_id = job_id or str(uuid.uuid4())
+        if demo_store.get_ingestion_job(job_id) is None:
+            demo_store.create_ingestion_job(job_id, document_id, workspace_id, document_name)
         document_path = settings.data_dir / "workspaces" / workspace_id / "documents" / f"{document_id}.pdf"
 
         try:

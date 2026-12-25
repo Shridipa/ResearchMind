@@ -54,106 +54,17 @@ def _default_store() -> dict[str, Any]:
         "workspace_members": [
             {"workspace_id": DEMO_WORKSPACE_ID, "user_id": DEMO_USER_ID, "role": Role.WORKSPACE_ADMIN.value},
         ],
-        "documents": [
-            {
-                "id": "doc-001",
-                "workspace_id": DEMO_WORKSPACE_ID,
-                "title": "AI Research Trends 2026",
-                "file_name": "AI Research Trends 2026.pdf",
-                "file_type": "PDF",
-                "size_bytes": 2457600,
-                "status": "COMPLETED",
-                "progress": 100,
-                "uploaded_by": "Demo Admin",
-                "uploaded_at": _now(),
-                "versions": [
-                    {"version": 1, "created_at": _now(), "author": "Demo Admin", "summary": "Initial upload"},
-                ],
-            },
-            {
-                "id": "doc-002",
-                "workspace_id": DEMO_WORKSPACE_ID,
-                "title": "Market Analysis Report",
-                "file_name": "Market Analysis Report.docx",
-                "file_type": "DOCX",
-                "size_bytes": 1843200,
-                "status": "COMPLETED",
-                "progress": 100,
-                "uploaded_by": "Alex Chen",
-                "uploaded_at": _now(),
-                "versions": [
-                    {"version": 1, "created_at": _now(), "author": "Alex Chen", "summary": "Initial upload"},
-                ],
-            },
-            {
-                "id": "doc-003",
-                "workspace_id": DEMO_WORKSPACE_ID,
-                "title": "Technical Architecture",
-                "file_name": "Technical Architecture.md",
-                "file_type": "MD",
-                "size_bytes": 524288,
-                "status": "COMPLETED",
-                "progress": 100,
-                "uploaded_by": "Priya Singh",
-                "uploaded_at": _now(),
-                "versions": [
-                    {"version": 1, "created_at": _now(), "author": "Priya Singh", "summary": "Initial upload"},
-                ],
-            },
-            {
-                "id": "doc-004",
-                "workspace_id": DEMO_WORKSPACE_ID,
-                "title": "Machine Learning Survey",
-                "file_name": "Machine Learning Survey.pdf",
-                "file_type": "PDF",
-                "size_bytes": 3145728,
-                "status": "EMBEDDING",
-                "progress": 62,
-                "uploaded_by": "Demo Admin",
-                "uploaded_at": _now(),
-                "versions": [
-                    {"version": 1, "created_at": _now(), "author": "Demo Admin", "summary": "Initial upload"},
-                ],
-            },
-        ],
+        "documents": [],
         "research_projects": [
             {"id": "rp-001", "workspace_id": DEMO_WORKSPACE_ID, "name": "AI Adoption Research", "status": "active"},
             {"id": "rp-002", "workspace_id": DEMO_WORKSPACE_ID, "name": "Healthcare Analytics Study", "status": "active"},
             {"id": "rp-003", "workspace_id": DEMO_WORKSPACE_ID, "name": "FinTech Market Research", "status": "completed"},
         ],
-        "ingestion_jobs": [
-            {
-                "id": "job-001",
-                "document_id": "doc-004",
-                "workspace_id": DEMO_WORKSPACE_ID,
-                "document_name": "Machine Learning Survey.pdf",
-                "status": "EMBEDDING",
-                "progress": 62,
-                "error_message": None,
-                "created_at": _now(),
-            }
-        ],
+        "ingestion_jobs": [],
         "research_jobs": [],
-        "activity": [
-            {"id": "act-001", "workspace_id": DEMO_WORKSPACE_ID, "action": "DOCUMENT_UPLOAD", "message": "AI Research Trends 2026.pdf uploaded", "user": "Demo Admin", "timestamp": _now()},
-            {"id": "act-002", "workspace_id": DEMO_WORKSPACE_ID, "action": "RESEARCH_COMPLETED", "message": "FinTech Market Research analysis completed", "user": "Alex Chen", "timestamp": _now()},
-            {"id": "act-003", "workspace_id": DEMO_WORKSPACE_ID, "action": "VERSION_CREATED", "message": "Version 2 created for Market Analysis Report", "user": "Priya Singh", "timestamp": _now()},
-            {"id": "act-004", "workspace_id": DEMO_WORKSPACE_ID, "action": "MEMBER_ADDED", "message": "Marcus Wu joined the workspace", "user": "Demo Admin", "timestamp": _now()},
-            {"id": "act-005", "workspace_id": DEMO_WORKSPACE_ID, "action": "AI_SUMMARY", "message": "AI summary generated for Technical Architecture", "user": "System", "timestamp": _now()},
-        ],
+        "activity": [],
         "notifications": [],
-        "metrics": {
-            "documents_processed_today": 42,
-            "active_research_jobs": 3,
-            "queue_depth": 1,
-            "workspace_members": 4,
-            "storage_used_gb": 2.4,
-            "search_queries_today": 187,
-            "avg_processing_time_sec": 144,
-            "documents_total": 10000,
-            "research_sessions_total": 1000,
-            "reliability_pct": 99.9,
-        },
+        "metrics": {},,
     }
 
 
@@ -303,23 +214,42 @@ class DemoStore:
         return items[:limit]
 
     def get_metrics(self) -> dict:
-        m = dict(self._data.get("metrics", {}))
-        m["active_jobs"] = len([j for j in self._data.get("ingestion_jobs", []) if j["status"] not in ("COMPLETED", "FAILED")])
-        m["completed_jobs"] = len([j for j in self._data.get("ingestion_jobs", []) if j["status"] == "COMPLETED"])
-        m["failed_jobs"] = len([j for j in self._data.get("ingestion_jobs", []) if j["status"] == "FAILED"])
-        m["documents_in_workspace"] = len(self._data.get("documents", []))
-        return m
+        documents = self._data.get("documents", [])
+        jobs = self._data.get("ingestion_jobs", [])
+        research_jobs = self._data.get("research_jobs", [])
+        completed = sum(job.get("status") == "COMPLETED" for job in jobs)
+        failed = sum(job.get("status") == "FAILED" for job in jobs)
+        active = sum(job.get("status") not in ("COMPLETED", "FAILED") for job in jobs)
+        total_jobs = completed + failed
+        storage_bytes = sum(int(doc.get("size_bytes", 0)) for doc in documents)
+        today = datetime.now(timezone.utc).date()
+        processed_today = 0
+        for doc in documents:
+            try:
+                uploaded = datetime.fromisoformat(doc["uploaded_at"].replace("Z", "+00:00"))
+                processed_today += uploaded.date() == today and doc.get("status") == "COMPLETED"
+            except (KeyError, TypeError, ValueError):
+                continue
+        return {
+            "documents_processed_today": processed_today,
+            "active_research_jobs": sum(job.get("status") not in ("COMPLETED", "FAILED") for job in research_jobs),
+            "queue_depth": sum(job.get("status") == "PENDING" for job in jobs),
+            "workspace_members": len(self._data.get("workspace_members", [])),
+            "storage_used_gb": round(storage_bytes / (1024 ** 3), 4),
+            "search_queries_today": 0,
+            "avg_processing_time_sec": 0,
+            "documents_total": len(documents),
+            "research_sessions_total": len(research_jobs),
+            "reliability_pct": round(100 * completed / total_jobs, 1) if total_jobs else 0,
+            "active_jobs": active,
+            "completed_jobs": completed,
+            "failed_jobs": failed,
+            "documents_in_workspace": len(documents),
+        }
 
     def get_dashboard_activity_chart(self) -> list[dict]:
-        return [
-            {"time": "00:00", "docs": 2, "research": 5},
-            {"time": "04:00", "docs": 1, "research": 3},
-            {"time": "08:00", "docs": 8, "research": 14},
-            {"time": "12:00", "docs": 15, "research": 28},
-            {"time": "16:00", "docs": 12, "research": 22},
-            {"time": "20:00", "docs": 6, "research": 11},
-            {"time": "23:59", "docs": 4, "research": 8},
-        ]
+        # Activity chart is intentionally empty until real timestamped chart events exist.
+        return []
 
     def create_research_job(self, workspace_id: str, query: str, user: str) -> dict:
         job_id = str(uuid.uuid4())

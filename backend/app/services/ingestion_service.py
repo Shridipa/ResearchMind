@@ -61,6 +61,9 @@ class IngestionService:
             embeddings = get_embedder().encode([chunk.text for chunk in chunks])
 
             self._status(job_id, document_id, workspace_id, document_name, "INDEXING", 85)
+            # Make retries idempotent: replace any partial/previous index entries.
+            get_vector_store().remove_chunks([document_id])
+            get_bm25_index().remove_chunks([document_id])
             get_vector_store().add(chunks, embeddings)
             get_bm25_index().add_chunks(chunks)
 

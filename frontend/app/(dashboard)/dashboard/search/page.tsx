@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { Search, FileText, Star, Folder, Sliders, Clock } from 'lucide-react'
+import { Search, FileText, Star, Sliders, Clock } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAppStore, DEMO_WORKSPACE_ID } from '@/store/appStore'
 import { search as apiSearch, startResearch, type SearchResult } from '@/lib/enterprise-api'
@@ -12,7 +12,7 @@ const TYPE_ICONS: Record<string, { icon: typeof FileText; color: string; bg: str
   research: { icon: Star, color: 'text-violet-400', bg: 'bg-violet-500/10' },
 }
 
-function SearchResult({ result, delay }: { result: SearchResult & { snippet?: string; workspace?: string; time?: string }; delay: number }) {
+function SearchResult({ result, delay }: { result: SearchResult; delay: number }) {
   const meta = TYPE_ICONS[result.type] ?? TYPE_ICONS.document
   return (
     <motion.div
@@ -30,16 +30,13 @@ function SearchResult({ result, delay }: { result: SearchResult & { snippet?: st
             <h3 className="text-sm font-semibold text-white/90 truncate">{result.title}</h3>
             <div className="flex items-center gap-2 shrink-0">
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-white/30">{Math.round(result.score * 100)}% match</span>
-              <Folder size={10} className="text-white/25" />
-              <span className="text-[10px] text-white/30">{result.workspace}</span>
+              {result.page ? <span className="text-[10px] text-white/30">Page {result.page}</span> : null}
             </div>
           </div>
           <p className="text-xs text-white/50 mt-1.5 line-clamp-2 leading-relaxed">{result.snippet ?? result.file_name}</p>
           <div className="flex items-center gap-2 mt-2">
             <span className={`badge border text-[10px] ${meta.bg} ${meta.color} border-current/20`}>{result.type}</span>
-            <span className="flex items-center gap-1 text-[10px] text-white/30">
-              <Clock size={9} />{result.time}
-            </span>
+            <span className="text-[10px] text-white/30">{result.file_name}</span>
           </div>
         </div>
       </div>
@@ -59,8 +56,8 @@ export default function SearchPage() {
     if (!query.trim() || !accessToken) return
     setSearching(true)
     try {
-      const res = await apiSearch(accessToken, query, wsId)
-      setResults(res.results.map(r => ({ ...r, snippet: r.file_name, workspace: 'Demo Workspace', time: new Date().toISOString().slice(0, 10) })))
+      const res = await apiSearch(accessToken, query, wsId, mode === 'keyword' ? 'bm25' : mode)
+      setResults(res.results)
     } catch {
       addNotification({ type: 'error', title: 'Search Failed', message: 'Could not reach search API.' })
     } finally {

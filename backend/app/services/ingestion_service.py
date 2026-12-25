@@ -1,86 +1,105 @@
+"""Local, free-tier document ingestion.
+
+The web process owns the uploaded bytes and local indexes. This deliberately avoids
+pretending that an unconfigured S3/Celery worker has persisted or indexed a file.
 """
-Ingestion Service — orchestrates document upload → job creation → async processing.
-"""
-import asyncio
+from __future__ import annotations
+
 import logging
 import uuid
+from pathlib import Path
 
+from app.core.config import settings
+from app.document_processing.pdf_parser import PdfParser
+from app.rag.chunking import AdaptiveChunker
 from app.services.demo_store import demo_store
-from app.services.realtime_service import publish_ingestion_progress, publish_activity
+from app.services.dependencies import get_bm25_index, get_embedder, get_vector_store
+from app.services.realtime_service import publish_activity, publish_ingestion_progress
 
 logger = logging.getLogger(__name__)
 
-INLINE_FALLBACK_STAGES = [
-    ("UPLOADING", 10),
-    ("PROCESSING", 55),
-    ("SEARCH_READY", 100),
-]
-
 
 class IngestionService:
-    async def start_ingestion(
+    """Persist and index an uploaded PDF using local, free libraries."""
+
+    def process_upload(
         self,
+        *,
         document_id: str,
         workspace_id: str,
-        s3_key: str,
-        document_name: str = "Document",
-        uploaded_by: str = "User",
-        job_id: str | None = None,
-        db=None,
+        document_name: str,
+        uploaded_by: str,
+        content: bytes,
     ) -> dict:
-        job_id = job_id or str(uuid.uuid4())
+        job_id = str(uuid.uuid4())
         demo_store.create_ingestion_job(job_id, document_id, workspace_id, document_name)
+        document_path = settings.data_dir / "workspaces" / workspace_id / "documents" / f"{document_id}.pdf"
 
         try:
-            from app.workers.document_worker import ingest_document
-            result = ingest_document.apply_async(
-                kwargs={
-                    "job_id": job_id,
-                    "document_id": document_id,
-                    "workspace_id": workspace_id,
-                    "s3_key": s3_key,
-                    "document_name": document_name,
-                },
-                queue="documents",
-            )
-            if getattr(result, "id", None):
-                logger.info("Dispatched Celery ingestion job=%s", job_id)
-            else:
-                raise RuntimeError("Celery did not accept the ingestion job")
+            if not content:
+                raise ValueError("The uploaded file is empty.")
+            if not document_name.lower().endswith(".pdf") or not content.startswith(b"%PDF-"):
+                raise ValueError("Only valid PDF files are supported.")
+
+            document_path.parent.mkdir(parents=True, exist_ok=True)
+            document_path.write_bytes(content)
+            doc = demo_store.get_document(workspace_id, document_id)
+            if doc is not None:
+                doc["size_bytes"] = len(content)
+                doc["file_path"] = str(document_path)
+                demo_store.save()
+
+            self._status(job_id, document_id, workspace_id, document_name, "PROCESSING", 20)
+            parsed = PdfParser().parse(document_path, paper_id=document_id, title=Path(document_name).stem)
+            chunks = AdaptiveChunker(settings.chunk_size, settings.chunk_overlap).chunk(parsed)
+            if not chunks:
+                raise ValueError("No searchable text could be extracted from this PDF.")
+
+            self._status(job_id, document_id, workspace_id, document_name, "EMBEDDING", 55)
+            embeddings = get_embedder().encode([chunk.text for chunk in chunks])
+
+            self._status(job_id, document_id, workspace_id, document_name, "INDEXING", 85)
+            get_vector_store().add(chunks, embeddings)
+            get_bm25_index().add_chunks(chunks)
+
+            if doc is not None:
+                doc["title"] = parsed.title
+                doc["chunks_indexed"] = len(chunks)
+                doc["status"] = "COMPLETED"
+                doc["progress"] = 100
+                demo_store.save()
+
+            self._status(job_id, document_id, workspace_id, document_name, "COMPLETED", 100)
+            publish_activity(workspace_id, "DOCUMENT_INDEXED", f"{document_name} is searchable ({len(chunks)} chunks)", uploaded_by)
+            return {"job_id": job_id, "status": "COMPLETED", "chunks_indexed": len(chunks)}
         except Exception as exc:
-            logger.warning("Celery unavailable, running inline ingestion: %s", exc)
-            asyncio.create_task(
-                self._run_inline_ingestion(job_id, document_id, workspace_id, document_name, uploaded_by)
-            )
+            logger.exception("Document ingestion failed: %s", exc)
+            try:
+                document_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            self._status(job_id, document_id, workspace_id, document_name, "FAILED", 100, str(exc))
+            raise
 
-        return {"job_id": job_id, "status": "PENDING"}
-
-    async def _run_inline_ingestion(
-        self, job_id: str, document_id: str, workspace_id: str, document_name: str, uploaded_by: str
-    ):
-        """Process ingestion in-process when Celery/Redis workers are unavailable."""
-        for stage, progress in INLINE_FALLBACK_STAGES:
-            await asyncio.sleep(0.25)
-            demo_store.update_ingestion_job(job_id, stage, progress)
-            publish_ingestion_progress(
-                job_id=job_id,
-                document_id=document_id,
-                workspace_id=workspace_id,
-                document_name=document_name,
-                status=stage,
-                progress=progress,
-            )
-        demo_store.update_ingestion_job(job_id, "COMPLETED", 100)
+    def _status(
+        self,
+        job_id: str,
+        document_id: str,
+        workspace_id: str,
+        document_name: str,
+        status: str,
+        progress: int,
+        error_message: str | None = None,
+    ) -> None:
+        demo_store.update_ingestion_job(job_id, status, progress, error_message)
         publish_ingestion_progress(
             job_id=job_id,
             document_id=document_id,
             workspace_id=workspace_id,
             document_name=document_name,
-            status="COMPLETED",
-            progress=100,
+            status=status,
+            progress=progress,
         )
-        publish_activity(workspace_id, "DOCUMENT_INDEXED", f"{document_name} is now searchable", uploaded_by)
-        logger.info("Inline ingestion completed job=%s", job_id)
 
     async def get_job_status(self, job_id: str, db=None) -> dict | None:
         job = demo_store.get_ingestion_job(job_id)

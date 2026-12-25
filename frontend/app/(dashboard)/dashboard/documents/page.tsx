@@ -32,14 +32,14 @@ function DropZone({ onDrop, uploading }: { onDrop: (files: File[]) => void; uplo
       onDrop={e => { e.preventDefault(); setDragging(false); onDrop(Array.from(e.dataTransfer.files)) }}
       onClick={() => !uploading && ref.current?.click()}
     >
-      <input ref={ref} type="file" multiple accept=".pdf,.docx,.txt,.md" className="hidden" disabled={uploading}
+      <input ref={ref} type="file" multiple accept=".pdf" className="hidden" disabled={uploading}
         onChange={e => onDrop(Array.from(e.target.files || []))} />
       <div className={`w-12 h-12 rounded-xl flex items-center justify-center transition-colors ${dragging ? 'bg-blue-500/20' : 'bg-white/5'}`}>
         <Upload size={20} className={dragging ? 'text-blue-400' : 'text-white/30'} />
       </div>
       <div className="text-center">
-        <p className="text-sm font-medium text-white/70">Drop PDFs, DOCX, or TXT files here</p>
-        <p className="text-xs text-white/30 mt-1">or click to browse · Max 50MB per file</p>
+        <p className="text-sm font-medium text-white/70">Drop a text-based PDF here</p>
+        <p className="text-xs text-white/30 mt-1">or click to browse · PDF only</p>
       </div>
     </div>
   )
@@ -77,7 +77,7 @@ export default function DocumentsPage() {
     for (const file of files) {
       try {
         await uploadDocument(accessToken, wsId, file)
-        addNotification({ type: 'success', title: 'Upload Queued', message: `${file.name} is being processed.` })
+        addNotification({ type: 'success', title: 'Upload Complete', message: `${file.name} is indexed and ready to search.` })
       } catch {
         addNotification({ type: 'error', title: 'Upload Failed', message: file.name })
       }

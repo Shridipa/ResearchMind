@@ -55,16 +55,12 @@ def _default_store() -> dict[str, Any]:
             {"workspace_id": DEMO_WORKSPACE_ID, "user_id": DEMO_USER_ID, "role": Role.WORKSPACE_ADMIN.value},
         ],
         "documents": [],
-        "research_projects": [
-            {"id": "rp-001", "workspace_id": DEMO_WORKSPACE_ID, "name": "AI Adoption Research", "status": "active"},
-            {"id": "rp-002", "workspace_id": DEMO_WORKSPACE_ID, "name": "Healthcare Analytics Study", "status": "active"},
-            {"id": "rp-003", "workspace_id": DEMO_WORKSPACE_ID, "name": "FinTech Market Research", "status": "completed"},
-        ],
+        "research_projects": [],
         "ingestion_jobs": [],
         "research_jobs": [],
         "activity": [],
         "notifications": [],
-        "metrics": {},,
+        "metrics": {},
     }
 
 

@@ -1,0 +1,35 @@
+{
+  "users": [
+    {
+      "id": "demo-user-001",
+      "email": "demo@researchmind.ai",
+      "hashed_password": "$2b$12$kdq7G6IV.lMJCfmP4XeXr..5uNbTmcDyFosDLZrfCVNVx/Wdzblz.",
+      "first_name": "Demo",
+      "last_name": "Admin",
+      "role": "WORKSPACE_ADMIN"
+    }
+  ],
+  "workspaces": [
+    {
+      "id": "demo-workspace-001",
+      "name": "ResearchMind Demo Workspace",
+      "description": "Pre-loaded demo workspace for judges and evaluators",
+      "created_at": "2026-06-25T15:15:09.593289+00:00",
+      "member_count": 4
+    }
+  ],
+  "workspace_members": [
+    {
+      "workspace_id": "demo-workspace-001",
+      "user_id": "demo-user-001",
+      "role": "WORKSPACE_ADMIN"
+    }
+  ],
+  "documents": [],
+  "research_projects": [],
+  "ingestion_jobs": [],
+  "research_jobs": [],
+  "activity": [],
+  "notifications": [],
+  "metrics": {}
+}

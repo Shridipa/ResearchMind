@@ -3,6 +3,7 @@ Enterprise API routes for ResearchMind 2.0 — wired to demo store + real-time e
 """
 import asyncio
 import uuid
+from starlette.concurrency import run_in_threadpool
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -244,30 +245,29 @@ async def upload_document(
     file: UploadFile = File(...),
     current_user: dict = Depends(get_current_user),
 ):
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF uploads are supported.")
+
     user = demo_store.get_user_by_id(current_user["sub"]) or {}
-    doc = demo_store.add_document(workspace_id, file.filename or "upload.bin", _user_display(user))
-    document_id = doc["id"]
-    s3_key = f"workspaces/{workspace_id}/documents/{document_id}/{file.filename}"
     content = await file.read()
-    doc["size_bytes"] = len(content)
+    doc = demo_store.add_document(workspace_id, file.filename, _user_display(user))
+    try:
+        result = await run_in_threadpool(
+            ingestion_service.process_upload,
+            document_id=doc["id"],
+            workspace_id=workspace_id,
+            document_name=file.filename,
+            uploaded_by=_user_display(user),
+            content=content,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Document processing failed: {exc}") from exc
 
-    result = await ingestion_service.start_ingestion(
-        document_id=document_id,
-        workspace_id=workspace_id,
-        s3_key=s3_key,
-        document_name=file.filename or "upload.bin",
-        uploaded_by=_user_display(user),
-    )
-
-    publish_activity(workspace_id, "DOCUMENT_UPLOAD", f"{file.filename} uploaded", _user_display(user))
-    publish_notification(current_user["sub"], "Upload Started", f"Processing {file.filename}…", "info")
-
-    return {
-        "document_id": document_id,
-        "file_name": file.filename,
-        "s3_key": s3_key,
-        **result,
-    }
+    publish_activity(workspace_id, "DOCUMENT_UPLOAD", f"{file.filename} uploaded and indexed", _user_display(user))
+    publish_notification(current_user["sub"], "Upload Complete", f"{file.filename} is ready to search.", "success")
+    return {"document_id": doc["id"], "file_name": file.filename, **result}
 
 
 @router.get("/workspaces/{workspace_id}/documents", tags=["Documents"])
@@ -404,20 +404,44 @@ class SearchRequest(BaseModel):
 
 @router.post("/search", tags=["Search"])
 async def unified_search(body: SearchRequest, current_user: dict = Depends(get_current_user)):
-    ws = body.workspace_id or current_user.get("workspace_id", DEMO_WORKSPACE_ID)
-    docs = demo_store.list_documents(ws)
-    q = body.query.lower()
-    results = [
-        {"id": d["id"], "title": d["title"], "file_name": d["file_name"], "score": 0.92, "type": "document"}
-        for d in docs
-        if q in d["title"].lower() or q in d["file_name"].lower()
+    from app.services.dependencies import get_retriever
+
+    workspace_id = body.workspace_id or current_user.get("workspace_id", DEMO_WORKSPACE_ID)
+    documents = demo_store.list_documents(workspace_id)
+    searchable_ids = [
+        doc["id"] for doc in documents
+        if doc.get("status") == "COMPLETED" and doc.get("chunks_indexed", 0) > 0
     ]
-    if not results and docs:
-        results = [{"id": d["id"], "title": d["title"], "file_name": d["file_name"], "score": 0.75, "type": "document"} for d in docs[:3]]
-    return {"query": body.query, "mode": body.mode, "results": results, "total": len(results), "workspace_id": ws}
+    if not searchable_ids:
+        return {"query": body.query, "mode": body.mode, "results": [], "total": 0, "workspace_id": workspace_id}
+
+    retrieval_mode = body.mode if body.mode in {"hybrid", "semantic", "bm25"} else "hybrid"
+    candidates = get_retriever().retrieve(
+        body.query,
+        max(body.limit + body.offset, 1),
+        paper_ids=searchable_ids,
+        retrieval_mode=retrieval_mode,
+    )
+    best_by_document = {}
+    file_names = {doc["id"]: doc["file_name"] for doc in documents}
+    for chunk, score in candidates:
+        current = best_by_document.get(chunk.paper_id)
+        if current is None or score > current["score"]:
+            best_by_document[chunk.paper_id] = {
+                "id": chunk.paper_id,
+                "title": chunk.title,
+                "file_name": file_names.get(chunk.paper_id, chunk.title),
+                "score": round(float(score), 4),
+                "type": "document",
+                "snippet": chunk.text[:500],
+                "page": chunk.page,
+            }
+
+    ranked = sorted(best_by_document.values(), key=lambda item: item["score"], reverse=True)
+    results = ranked[body.offset : body.offset + body.limit]
+    return {"query": body.query, "mode": retrieval_mode, "results": results, "total": len(ranked), "workspace_id": workspace_id}
 
 
-# ─────────────────────────────────────────────
 # ADMIN
 # ─────────────────────────────────────────────
 

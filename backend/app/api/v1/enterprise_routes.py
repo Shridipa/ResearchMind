@@ -298,6 +298,17 @@ async def document_versions(workspace_id: str, document_id: str, current_user: d
     dependencies=[Depends(require_permission(Permission.DELETE_DOCUMENTS))],
 )
 async def delete_document(workspace_id: str, document_id: str, current_user: dict = Depends(get_current_user)):
+    document = demo_store.get_document(workspace_id, document_id)
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    from pathlib import Path
+    from app.services.dependencies import get_bm25_index, get_vector_store
+
+    get_vector_store().remove_chunks([document_id])
+    get_bm25_index().remove_chunks([document_id])
+    stored_path = document.get("file_path")
+    if stored_path:
+        Path(stored_path).unlink(missing_ok=True)
     demo_store._data["documents"] = [
         d for d in demo_store._data.get("documents", [])
         if not (d["id"] == document_id and d["workspace_id"] == workspace_id)
@@ -324,20 +335,30 @@ async def retry_ingestion_job(job_id: str, current_user: dict = Depends(get_curr
     job = demo_store.get_ingestion_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+    document = demo_store.get_document(job["workspace_id"], job["document_id"])
+    if not document or not document.get("file_path"):
+        raise HTTPException(status_code=409, detail="The original PDF is unavailable. Upload it again.")
+    from pathlib import Path
+
+    path = Path(document["file_path"])
+    if not path.is_file():
+        raise HTTPException(status_code=409, detail="The original PDF is unavailable. Upload it again.")
     demo_store.update_ingestion_job(job_id, "PENDING", 0)
-    await ingestion_service.start_ingestion(
-        document_id=job["document_id"],
-        workspace_id=job["workspace_id"],
-        s3_key=f"retry/{job['document_id']}",
-        document_name=job.get("document_name", "document"),
-        job_id=job_id,
-    )
-    return {"job_id": job_id, "status": "PENDING"}
+    user = demo_store.get_user_by_id(current_user["sub"]) or {}
+    try:
+        result = await run_in_threadpool(
+            ingestion_service.process_upload,
+            document_id=job["document_id"],
+            workspace_id=job["workspace_id"],
+            document_name=job.get("document_name", document.get("file_name", "document.pdf")),
+            uploaded_by=_user_display(user),
+            content=path.read_bytes(),
+            job_id=job_id,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Retry failed: {exc}") from exc
+    return result
 
-
-# ─────────────────────────────────────────────
-# RESEARCH
-# ─────────────────────────────────────────────
 
 class ResearchStartRequest(BaseModel):
     query: str

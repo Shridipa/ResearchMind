@@ -96,10 +96,10 @@ export async function retryJob(token: string, jobId: string) {
   return apiFetch(`/ingestion-jobs/${jobId}/retry`, { method: 'POST' }, token)
 }
 
-export async function search(token: string, query: string, workspaceId: string) {
+export async function search(token: string, query: string, workspaceId: string, mode: 'hybrid' | 'semantic' | 'bm25' = 'hybrid') {
   return apiFetch<{ results: SearchResult[]; total: number }>(
     '/search',
-    { method: 'POST', body: JSON.stringify({ query, workspace_id: workspaceId, mode: 'hybrid' }) },
+    { method: 'POST', body: JSON.stringify({ query, workspace_id: workspaceId, mode }) },
     token,
   )
 }
@@ -149,4 +149,6 @@ export type SearchResult = {
   file_name: string
   score: number
   type: string
+  snippet?: string
+  page?: number
 }

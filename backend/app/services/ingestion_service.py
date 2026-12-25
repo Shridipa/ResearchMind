@@ -78,7 +78,7 @@ class IngestionService:
             publish_activity(workspace_id, "DOCUMENT_INDEXED", f"{document_name} is searchable ({len(chunks)} chunks)", uploaded_by)
             return {"job_id": job_id, "status": "COMPLETED", "chunks_indexed": len(chunks)}
         except Exception as exc:
-            logger.exception("Document ingestion failed: %s", exc)
+            logger.exception("Document ingestion failed")
             try:
                 document_path.unlink(missing_ok=True)
             except OSError:

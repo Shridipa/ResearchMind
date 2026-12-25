@@ -3,13 +3,13 @@ Enterprise API routes for ResearchMind 2.0 — wired to demo store + real-time e
 """
 import asyncio
 import uuid
-from starlette.concurrency import run_in_threadpool
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from app.auth.dependencies import get_current_user, require_permission, require_role
 from app.auth.rbac import Permission, Role

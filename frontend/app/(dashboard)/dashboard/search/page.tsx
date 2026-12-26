@@ -1,9 +1,10 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Search, FileText, Star, Sliders, Clock } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAppStore, DEMO_WORKSPACE_ID } from '@/store/appStore'
-import { search as apiSearch, startResearch, type SearchResult } from '@/lib/enterprise-api'
+import { search as apiSearch, type SearchResult } from '@/lib/enterprise-api'
 
 const recentSearches = ['transformer attention mechanisms', 'AI adoption trends', 'market analysis']
 
@@ -46,11 +47,17 @@ function SearchResult({ result, delay }: { result: SearchResult; delay: number }
 
 export default function SearchPage() {
   const { accessToken, user, addNotification } = useAppStore()
+  const searchParams = useSearchParams()
   const wsId = user?.workspaceId ?? DEMO_WORKSPACE_ID
   const [query, setQuery] = useState('')
   const [mode, setMode] = useState<'hybrid' | 'semantic' | 'keyword'>('hybrid')
   const [searching, setSearching] = useState(false)
   const [results, setResults] = useState<(SearchResult & { snippet?: string })[] | null>(null)
+
+  useEffect(() => {
+    const initial = searchParams.get('query')
+    if (initial) setQuery(initial)
+  }, [searchParams])
 
   const handleSearch = async () => {
     if (!query.trim() || !accessToken) return
@@ -65,22 +72,13 @@ export default function SearchPage() {
     }
   }
 
-  const handleResearch = async () => {
-    if (!query.trim() || !accessToken) return
-    try {
-      const res = await startResearch(accessToken, query, wsId)
-      addNotification({ type: 'info', title: 'Research Started', message: `Job ${res.job_id} running — watch Live Activity on dashboard.` })
-    } catch {
-      addNotification({ type: 'error', title: 'Research Failed', message: 'Could not start research job.' })
-    }
-  }
 
   return (
     <div className="space-y-5 max-w-screen-xl">
       {/* Header */}
       <div className="animate-fade-in-up">
-        <h1 className="text-2xl font-bold text-white">Enterprise Search</h1>
-        <p className="text-white/45 text-sm mt-1">Hybrid semantic + keyword search across your entire research corpus</p>
+        <h1 className="text-2xl font-bold text-white">Research Explorer</h1>
+        <p className="text-white/45 text-sm mt-1">Investigate your papers with evidence-led questions. Every result points back to a source document and page.</p>
       </div>
 
       {/* Search bar */}
@@ -97,7 +95,7 @@ export default function SearchPage() {
               value={query}
               onChange={e => setQuery(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && handleSearch()}
-              placeholder="Search documents, research sessions, conversations…"
+              placeholder="Ask about methods, datasets, results, limitations, or evidence…"
               className="input text-sm"
               style={{ paddingLeft: 36 }}
             />
@@ -119,9 +117,6 @@ export default function SearchPage() {
             <Search size={14} />
             {searching ? 'Searching\u2026' : 'Search'}
           </button>
-          <button onClick={handleResearch} disabled={!query.trim()} className="btn btn-ghost border border-white/10 px-4">
-            Run AI Research
-          </button>
         </div>
 
         {/* Mode description */}
@@ -131,6 +126,15 @@ export default function SearchPage() {
           {mode === 'keyword' && 'Keyword: BM25 ranking \u2014 fastest mode, best for exact term matches'}
         </p>
       </motion.div>
+
+      <section className="card">
+        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">Research question starters</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {['What research problem is addressed, and what is the main contribution?', 'Which datasets, baselines, and evaluation metrics are used?', 'Explain the methodology step by step.', 'What limitations and future-work directions are acknowledged?', 'What evidence supports the reported results?', 'Which assumptions could affect the validity of the findings?'].map(prompt => (
+            <button key={prompt} onClick={() => setQuery(prompt)} className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-white/60 transition hover:border-emerald-400/30 hover:text-white">{prompt}</button>
+          ))}
+        </div>
+      </section>
 
       {/* Recent searches */}
       {!results && (
@@ -147,6 +151,8 @@ export default function SearchPage() {
           </div>
         </motion.div>
       )}
+
+      {results && results.length === 0 && !searching && <div className="card text-sm text-white/55">No matching passages were found. Try broader terminology or confirm that the PDF is marked Completed.</div>}
 
       {/* Results */}
       <AnimatePresence>

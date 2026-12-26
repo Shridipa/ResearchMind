@@ -65,7 +65,7 @@ export default function DashboardPage() {
           <div className="rounded-xl bg-white/[0.04] p-4"><Clock3 size={17} className="text-amber-300" /><p className="mt-3 text-2xl font-semibold text-white">{loading ? '—' : processingCount}</p><p className="text-xs text-white/45">Processing</p></div>
         </div>
         {!loading && documents.length === 0 && (
-          <p className="mt-5 text-sm text-white/45">You haven't uploaded a document yet. Start with “Upload documents” above.</p>
+          <p className="mt-5 text-sm text-white/45">You have not uploaded a document yet. Start with “Upload documents” above.</p>
         )}
       </section>
 

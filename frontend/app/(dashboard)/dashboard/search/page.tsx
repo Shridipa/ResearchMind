@@ -1,6 +1,5 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
 import { Search, FileText, Star, Sliders, Clock } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAppStore, DEMO_WORKSPACE_ID } from '@/store/appStore'
@@ -47,7 +46,6 @@ function SearchResult({ result, delay }: { result: SearchResult; delay: number }
 
 export default function SearchPage() {
   const { accessToken, user, addNotification } = useAppStore()
-  const searchParams = useSearchParams()
   const wsId = user?.workspaceId ?? DEMO_WORKSPACE_ID
   const [query, setQuery] = useState('')
   const [mode, setMode] = useState<'hybrid' | 'semantic' | 'keyword'>('hybrid')
@@ -55,7 +53,7 @@ export default function SearchPage() {
   const [results, setResults] = useState<(SearchResult & { snippet?: string })[] | null>(null)
 
   useEffect(() => {
-    const initial = searchParams.get('query')
+    const initial = new URLSearchParams(window.location.search).get('query')
     if (!initial) return
     setQuery(initial)
     if (!accessToken) return
@@ -66,7 +64,7 @@ export default function SearchPage() {
       .catch(() => { if (active) addNotification({ type: 'error', title: 'Search Failed', message: 'Could not retrieve evidence for this research question.' }) })
       .finally(() => { if (active) setSearching(false) })
     return () => { active = false }
-  }, [searchParams, accessToken, wsId, addNotification])
+  }, [accessToken, wsId, addNotification])
 
   const handleSearch = async () => {
     if (!query.trim() || !accessToken) return

@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { Search, FileText, Star, Sliders, Clock } from 'lucide-react'
+import { Search, FileText, Sliders, Clock } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAppStore, DEMO_WORKSPACE_ID } from '@/store/appStore'
 import { search as apiSearch, type SearchResult } from '@/lib/enterprise-api'
@@ -9,7 +9,6 @@ const recentSearches = ['transformer attention mechanisms', 'AI adoption trends'
 
 const TYPE_ICONS: Record<string, { icon: typeof FileText; color: string; bg: string }> = {
   document: { icon: FileText, color: 'text-blue-400', bg: 'bg-blue-500/10' },
-  research: { icon: Star, color: 'text-violet-400', bg: 'bg-violet-500/10' },
 }
 
 function SearchResult({ result, delay }: { result: SearchResult; delay: number }) {
@@ -29,7 +28,6 @@ function SearchResult({ result, delay }: { result: SearchResult; delay: number }
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-white/90 truncate">{result.title}</h3>
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-white/30">{Math.round(result.score * 100)}% match</span>
               {result.page ? <span className="text-[10px] text-white/30">Page {result.page}</span> : null}
             </div>
           </div>
@@ -84,8 +82,8 @@ export default function SearchPage() {
     <div className="space-y-5 max-w-screen-xl">
       {/* Header */}
       <div className="animate-fade-in-up">
-        <h1 className="text-2xl font-bold text-white">Research Explorer</h1>
-        <p className="text-white/45 text-sm mt-1">Investigate your papers with evidence-led questions. Every result points back to a source document and page.</p>
+        <h1 className="text-2xl font-bold text-white">Knowledge Explorer</h1>
+        <p className="text-white/45 text-sm mt-1">Search across all your uploaded books, research papers, notes, reports, and other documents. Each passage links back to its source and page.</p>
       </div>
 
       {/* Search bar */}
@@ -102,7 +100,7 @@ export default function SearchPage() {
               value={query}
               onChange={e => setQuery(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && handleSearch()}
-              placeholder="Ask about methods, datasets, results, limitations, or evidence…"
+              placeholder="Search concepts, explanations, methods, facts, or any topic in your documents…"
               className="input text-sm"
               style={{ paddingLeft: 36 }}
             />
@@ -135,9 +133,9 @@ export default function SearchPage() {
       </motion.div>
 
       <section className="card">
-        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">Research question starters</p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">Try asking</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          {['What research problem is addressed, and what is the main contribution?', 'Which datasets, baselines, and evaluation metrics are used?', 'Explain the methodology step by step.', 'What limitations and future-work directions are acknowledged?', 'What evidence supports the reported results?', 'Which assumptions could affect the validity of the findings?'].map(prompt => (
+          {['Explain this concept in simple terms.', 'Where is this topic discussed?', 'Compare how different documents explain this idea.', 'What evidence supports this statement?', 'Summarise the key points about this topic.', 'Find examples, definitions, or important facts about this subject.'].map(prompt => (
             <button key={prompt} onClick={() => setQuery(prompt)} className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-white/60 transition hover:border-emerald-400/30 hover:text-white">{prompt}</button>
           ))}
         </div>
@@ -159,7 +157,7 @@ export default function SearchPage() {
         </motion.div>
       )}
 
-      {results && results.length === 0 && !searching && <div className="card text-sm text-white/55">No matching passages were found. Try broader terminology or confirm that the PDF is marked Completed.</div>}
+      {results && results.length === 0 && !searching && <div className="card text-sm text-white/55">No relevant passages were found in your completed uploads. Try different wording or check that the document has finished processing.</div>}
 
       {/* Results */}
       <AnimatePresence>
@@ -173,7 +171,7 @@ export default function SearchPage() {
         {results && !searching && (
           <motion.div className="space-y-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
             <div className="flex items-center justify-between">
-              <p className="text-xs text-white/40">{results.length} results for {'\u201C'}<span className="text-white/70">{query}</span>{'\u201D'} &middot; {mode} search</p>
+              <p className="text-xs text-white/40">{results.length} passages for {'\u201C'}<span className="text-white/70">{query}</span>{'\u201D'} &middot; {mode} search</p>
               <button className="btn-ghost btn text-xs gap-1.5 py-1.5">
                 <Sliders size={12} /> Filters
               </button>

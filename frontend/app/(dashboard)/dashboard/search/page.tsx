@@ -49,6 +49,10 @@ export default function SearchPage() {
   const [mode, setMode] = useState<'hybrid' | 'semantic' | 'keyword'>('hybrid')
   const [searching, setSearching] = useState(false)
   const [results, setResults] = useState<(SearchResult & { snippet?: string })[] | null>(null)
+  const matchedSourceCount = results
+    ? new Set(results.map(result => result.document_id ?? result.file_name)).size
+    : 0
+  const comparisonQuery = /compare|comparison|contrast|differences between|similarities between/i.test(query)
 
   useEffect(() => {
     const initial = new URLSearchParams(window.location.search).get('query')
@@ -176,6 +180,13 @@ export default function SearchPage() {
                 <Sliders size={12} /> Filters
               </button>
             </div>
+            {comparisonQuery && (
+              <div className={`rounded-xl border p-3 text-xs ${matchedSourceCount >= 2 ? 'border-emerald-400/20 bg-emerald-400/5 text-emerald-200' : 'border-amber-400/20 bg-amber-400/5 text-amber-100'}`}>
+                {matchedSourceCount >= 2
+                  ? `Comparison search found passages in ${matchedSourceCount} documents. Results are distributed across the matching sources so you can compare their explanations.`
+                  : `Only ${matchedSourceCount} source matched this query. Upload and finish indexing at least one more relevant document to compare how different sources explain the same idea. Search will not invent a second source.`}
+              </div>
+            )}
             {results.map((r, i) => (
               <SearchResult key={r.id} result={r} delay={i * 0.06} />
             ))}

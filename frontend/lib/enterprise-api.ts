@@ -145,6 +145,7 @@ export type DocumentItem = {
 
 export type SearchResult = {
   id: string
+  document_id?: string
   title: string
   file_name: string
   score: number

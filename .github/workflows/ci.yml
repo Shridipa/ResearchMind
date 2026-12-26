@@ -12,7 +12,6 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
 
 jobs:
   # ── Backend Tests ───────────────────────────────────────
@@ -134,7 +133,7 @@ jobs:
         with:
           context: .
           push: true
-          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-backend:latest
+          tags: ghcr.io/shridipa/researchmind-backend:latest
 
   build-frontend:
     name: Build Frontend Image
@@ -160,4 +159,4 @@ jobs:
         with:
           context: ./frontend
           push: true
-          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-frontend:latest
+          tags: ghcr.io/shridipa/researchmind-frontend:latest

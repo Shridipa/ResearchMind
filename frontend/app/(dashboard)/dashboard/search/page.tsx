@@ -56,8 +56,17 @@ export default function SearchPage() {
 
   useEffect(() => {
     const initial = searchParams.get('query')
-    if (initial) setQuery(initial)
-  }, [searchParams])
+    if (!initial) return
+    setQuery(initial)
+    if (!accessToken) return
+    let active = true
+    setSearching(true)
+    apiSearch(accessToken, initial, wsId, 'hybrid')
+      .then(res => { if (active) setResults(res.results) })
+      .catch(() => { if (active) addNotification({ type: 'error', title: 'Search Failed', message: 'Could not retrieve evidence for this research question.' }) })
+      .finally(() => { if (active) setSearching(false) })
+    return () => { active = false }
+  }, [searchParams, accessToken, wsId, addNotification])
 
   const handleSearch = async () => {
     if (!query.trim() || !accessToken) return

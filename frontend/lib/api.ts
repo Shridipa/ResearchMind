@@ -171,7 +171,7 @@ export type SessionInsights = {
   session_summary: string;
 };
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://researchmind-api-wzyn.onrender.com";
 
 export async function uploadPaper(file: File) {
   const formData = new FormData();

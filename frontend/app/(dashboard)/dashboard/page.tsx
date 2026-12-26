@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { FileText, Upload, MessageSquareText, ArrowRight, CheckCircle2, Clock3 } from 'lucide-react'
+import { FileText, Upload, MessageSquareText, ArrowRight, CheckCircle2, Clock3, Microscope } from 'lucide-react'
 import { useAppStore, DEMO_WORKSPACE_ID } from '@/store/appStore'
 import { getDocuments, type DocumentItem } from '@/lib/enterprise-api'
 
@@ -13,13 +13,15 @@ export default function DashboardPage() {
   const workspaceId = user?.workspaceId ?? DEMO_WORKSPACE_ID
 
   useEffect(() => {
-    let active = true
     if (!accessToken) return
-    getDocuments(accessToken, workspaceId)
+    let active = true
+    const refresh = () => getDocuments(accessToken, workspaceId)
       .then(result => { if (active) setDocuments(result.documents) })
       .catch(() => { if (active) setDocuments([]) })
       .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
+    refresh()
+    const timer = window.setInterval(refresh, 5000)
+    return () => { active = false; window.clearInterval(timer) }
   }, [accessToken, workspaceId])
 
   const readyCount = documents.filter(doc => ['COMPLETED', 'SEARCH_READY'].includes(doc.status)).length
@@ -31,7 +33,7 @@ export default function DashboardPage() {
         <p className="text-sm font-medium text-emerald-400">YOUR RESEARCH WORKSPACE</p>
         <h1 className="mt-2 text-3xl font-bold text-white">What would you like to do?</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-white/55">
-          Upload a paper, wait for it to finish processing, then ask questions and get answers grounded in the document.
+          Turn uploaded papers into a working research library: inspect evidence, trace claims to pages, and investigate methods, datasets, results, and limitations.
         </p>
       </header>
 
@@ -45,9 +47,9 @@ export default function DashboardPage() {
 
         <Link href="/dashboard/search" className="group rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-emerald-400/40 hover:bg-white/[0.06]">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300"><MessageSquareText size={21} /></div>
-          <h2 className="mt-5 text-lg font-semibold text-white">2. Ask your documents</h2>
-          <p className="mt-2 text-sm leading-6 text-white/50">Ask a question in plain English and search the indexed content for relevant evidence.</p>
-          <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-emerald-300">Ask a question <ArrowRight size={15} className="transition group-hover:translate-x-1" /></span>
+          <h2 className="mt-5 text-lg font-semibold text-white">2. Explore research evidence</h2>
+          <p className="mt-2 text-sm leading-6 text-white/50">Find passages supporting a claim, locate methods and datasets, and surface limitations with page-level evidence.</p>
+          <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-emerald-300">Open Research Explorer <ArrowRight size={15} className="transition group-hover:translate-x-1" /></span>
         </Link>
       </section>
 
@@ -69,7 +71,22 @@ export default function DashboardPage() {
         )}
       </section>
 
-      <p className="text-xs text-white/35">Tip: wait until a document shows “Completed” before asking questions about it.</p>
+      <section className="rounded-2xl border border-emerald-400/15 bg-emerald-400/[0.04] p-6">
+        <div className="flex items-center gap-2 text-emerald-300"><Microscope size={17} /><h2 className="font-semibold text-white">Start a research investigation</h2></div>
+        <p className="mt-2 text-sm text-white/50">Choose a focused question. ResearchMind will retrieve relevant passages from your indexed papers and show their source pages.</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {[
+            'What problem does this paper address, and what is its main contribution?',
+            'Which datasets, baselines, and evaluation metrics are used?',
+            'How does the methodology work? Find the key steps.',
+            'What limitations and future-work directions are stated?',
+            'What evidence supports the paper’s main results?'
+          ].map((prompt) => (
+            <Link key={prompt} href={`/dashboard/search?query=${encodeURIComponent(prompt)}`} className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-white/65 transition hover:border-emerald-400/30 hover:text-white">{prompt}</Link>
+          ))}
+        </div>
+      </section>
+      <p className="text-xs text-white/35">Document status refreshes automatically. Once a paper is marked Completed, use the research prompts above to start exploring it.</p>
     </div>
   )
 }

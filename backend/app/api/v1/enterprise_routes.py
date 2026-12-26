@@ -425,7 +425,17 @@ class SearchRequest(BaseModel):
 
 @router.post("/search", tags=["Search"])
 async def unified_search(body: SearchRequest, current_user: dict = Depends(get_current_user)):
+    """Search every completed document in the workspace at passage level.
+
+    The internal paper_id field is a legacy chunk identifier; it does not mean
+    that only academic papers are searchable. Books, notes, reports and other
+    uploaded PDFs are indexed in the same workspace-wide collection.
+    """
     from app.services.dependencies import get_retriever
+
+    query = body.query.strip()
+    if not query:
+        raise HTTPException(status_code=400, detail="Enter a search query.")
 
     workspace_id = body.workspace_id or current_user.get("workspace_id", DEMO_WORKSPACE_ID)
     documents = demo_store.list_documents(workspace_id)
@@ -434,34 +444,53 @@ async def unified_search(body: SearchRequest, current_user: dict = Depends(get_c
         if doc.get("status") == "COMPLETED" and doc.get("chunks_indexed", 0) > 0
     ]
     if not searchable_ids:
-        return {"query": body.query, "mode": body.mode, "results": [], "total": 0, "workspace_id": workspace_id}
+        return {
+            "query": query, "mode": body.mode, "results": [], "total": 0,
+            "workspace_id": workspace_id,
+        }
 
     retrieval_mode = body.mode if body.mode in {"hybrid", "semantic", "bm25"} else "hybrid"
+    limit = min(max(body.limit, 1), 100)
+    offset = max(body.offset, 0)
+    # Retrieve a wider candidate pool before pagination so that several useful
+    # passages from the same book/report are not collapsed into one result.
+    candidate_count = min(max((limit + offset) * 5, 40), 200)
     candidates = get_retriever().retrieve(
-        body.query,
-        max(body.limit + body.offset, 1),
+        query,
+        candidate_count,
         paper_ids=searchable_ids,
         retrieval_mode=retrieval_mode,
     )
-    best_by_document = {}
-    file_names = {doc["id"]: doc["file_name"] for doc in documents}
+
+    file_names = {doc["id"]: doc.get("file_name", doc.get("title", "Document")) for doc in documents}
+    ranked_by_chunk = {}
     for chunk, score in candidates:
-        current = best_by_document.get(chunk.paper_id)
-        if current is None or score > current["score"]:
-            best_by_document[chunk.paper_id] = {
-                "id": chunk.paper_id,
-                "title": chunk.title,
-                "file_name": file_names.get(chunk.paper_id, chunk.title),
-                "score": round(float(score), 4),
-                "type": "document",
-                "snippet": chunk.text[:500],
-                "page": chunk.page,
-            }
+        score = float(score)
+        # Ignore non-finite scores; preserve distinct passages, including
+        # multiple relevant pages from the same uploaded document.
+        if not __import__("math").isfinite(score):
+            continue
+        chunk_id = getattr(chunk, "chunk_id", None) or f"{chunk.paper_id}:{chunk.page}:{hash(chunk.text)}"
+        ranked_by_chunk[chunk_id] = {
+            "id": chunk_id,
+            "document_id": chunk.paper_id,
+            "title": chunk.title or file_names.get(chunk.paper_id, "Document"),
+            "file_name": file_names.get(chunk.paper_id, chunk.title or "Document"),
+            "score": round(score, 4),
+            "type": "document",
+            "snippet": chunk.text[:700],
+            "page": chunk.page,
+        }
 
-    ranked = sorted(best_by_document.values(), key=lambda item: item["score"], reverse=True)
-    results = ranked[body.offset : body.offset + body.limit]
-    return {"query": body.query, "mode": retrieval_mode, "results": results, "total": len(ranked), "workspace_id": workspace_id}
-
+    ranked = sorted(ranked_by_chunk.values(), key=lambda item: item["score"], reverse=True)
+    results = ranked[offset: offset + limit]
+    return {
+        "query": query,
+        "mode": retrieval_mode,
+        "results": results,
+        "total": len(ranked),
+        "workspace_id": workspace_id,
+    }
 
 # ADMIN
 # ─────────────────────────────────────────────

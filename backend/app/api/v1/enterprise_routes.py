@@ -483,12 +483,41 @@ async def unified_search(body: SearchRequest, current_user: dict = Depends(get_c
         }
 
     ranked = sorted(ranked_by_chunk.values(), key=lambda item: item["score"], reverse=True)
+
+    # For explicit comparison questions, diversify the first page across sources.
+    # This does not manufacture comparisons: only documents with retrieved
+    # passages are included, and the response reports how many sources matched.
+    comparison_query = any(
+        term in query.lower()
+        for term in ("compare", "comparison", "contrast", "differences between", "similarities between")
+    )
+    if comparison_query:
+        by_document = {}
+        for item in ranked:
+            by_document.setdefault(item["document_id"], []).append(item)
+        diversified = []
+        depth = 0
+        while True:
+            added = False
+            for passages in by_document.values():
+                if depth < len(passages):
+                    diversified.append(passages[depth])
+                    added = True
+            if not added:
+                break
+            depth += 1
+        ranked = diversified
+
+    matched_document_ids = {item["document_id"] for item in ranked}
     results = ranked[offset: offset + limit]
     return {
         "query": query,
         "mode": retrieval_mode,
         "results": results,
         "total": len(ranked),
+        "matched_document_count": len(matched_document_ids),
+        "comparison_requested": comparison_query,
+        "comparison_ready": len(matched_document_ids) >= 2,
         "workspace_id": workspace_id,
     }
 

@@ -114,8 +114,13 @@ export const useAppStore = create<AppState>()(
         const { ws, accessToken } = get()
         if (ws) ws.close()
 
-        const wsUrl = process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:8000'
-        const socket = new WebSocket(`${wsUrl}/ws/${workspaceId}?token=${accessToken ?? ''}`)
+        const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://researchmind-api-wzyn.onrender.com'
+        const configuredWsUrl = process.env.NEXT_PUBLIC_WS_URL
+        // Never let a deployed Vercel build connect to the visitor's localhost.
+        const wsUrl = configuredWsUrl && !/localhost|127\\.0\\.0\\.1/i.test(configuredWsUrl)
+          ? configuredWsUrl
+          : apiBaseUrl.replace(/^http/i, 'ws')
+        const socket = new WebSocket(`${wsUrl}/ws/${workspaceId}?token=${encodeURIComponent(accessToken ?? '')}`)
 
         socket.onopen = () => set({ wsConnected: true })
         socket.onclose = () => set({ wsConnected: false })

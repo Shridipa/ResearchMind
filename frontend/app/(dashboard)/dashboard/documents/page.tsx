@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
+import Link from 'next/link'
 import {
   Upload, FileText, RefreshCw, Eye, Trash2, Filter,
   GitCommit, RotateCcw,
@@ -10,6 +11,7 @@ import { getDocuments, uploadDocument, deleteDocument, type DocumentItem } from 
 
 const STATUS_CLASS: Record<string, string> = {
   COMPLETED: 'badge-completed',
+  SEARCH_READY: 'badge-completed',
   EMBEDDING: 'badge-processing',
   CHUNKING: 'badge-processing',
   PROCESSING: 'badge-processing',
@@ -195,6 +197,15 @@ export default function DocumentsPage() {
                         <button className="p-1.5 rounded-lg hover:bg-orange-500/10 text-orange-400/60 hover:text-orange-400 transition-colors">
                           <RefreshCw size={12} />
                         </button>
+                      )}
+                      {['COMPLETED', 'SEARCH_READY'].includes(doc.status) && (
+                        <Link
+                          href={`/dashboard/search?query=${encodeURIComponent(`What are the main contributions, methods, datasets, results, and limitations in ${doc.title}?`)}`}
+                          onClick={e => e.stopPropagation()}
+                          className="rounded-lg border border-emerald-400/20 px-2 py-1 text-[10px] font-medium text-emerald-300 hover:bg-emerald-400/10"
+                        >
+                          Explore paper
+                        </Link>
                       )}
                       <button className="p-1.5 rounded-lg hover:bg-white/5 text-white/25 hover:text-white/60 transition-colors">
                         <Eye size={12} />

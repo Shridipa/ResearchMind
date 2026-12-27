@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Search, FileText, Sliders, Clock } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAppStore, DEMO_WORKSPACE_ID } from '@/store/appStore'
-import { answerFromDocuments, type DocumentAnswer, type SearchResult } from '@/lib/enterprise-api'
+import { answerFromDocuments, getResearchModelStatus, type DocumentAnswer, type ResearchModelStatus, type SearchResult } from '@/lib/enterprise-api'
 
 const recentSearches = ['transformer attention mechanisms', 'AI adoption trends', 'market analysis']
 
@@ -49,7 +49,7 @@ export default function SearchPage() {
   const [mode, setMode] = useState<'hybrid' | 'semantic' | 'keyword'>('hybrid')
   const [searching, setSearching] = useState(false)
   const [results, setResults] = useState<(SearchResult & { snippet?: string })[] | null>(null)
-  const [documentAnswer, setDocumentAnswer] = useState<DocumentAnswer | null>(null)
+  const [documentAnswer, setDocumentAnswer] = useState<DocumentAnswer | null>(null)\n  const [modelStatus, setModelStatus] = useState<ResearchModelStatus | null>(null)
   const matchedSourceCount = results
     ? new Set(results.map(result => result.document_id ?? result.file_name)).size
     : 0
@@ -92,6 +92,21 @@ export default function SearchPage() {
         <h1 className="text-2xl font-bold text-white">Knowledge Explorer</h1>
         <p className="text-white/45 text-sm mt-1">Search across all your uploaded books, research papers, notes, reports, and other documents. Each passage links back to its source and page.</p>
       </div>
+
+      <section className="card">
+        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">Active research models</p>
+        {modelStatus ? (
+          <div className="mt-2 grid gap-2 sm:grid-cols-2 text-xs">
+            <p className="text-white/65"><span className="text-white/35">Embeddings:</span> {modelStatus.embedding_model}</p>
+            <p className="text-white/65"><span className="text-white/35">Retrieval:</span> {modelStatus.keyword_retrieval} + {modelStatus.vector_index}</p>
+            <p className="text-white/65"><span className="text-white/35">Reranker:</span> {modelStatus.reranker}</p>
+            <p className="text-white/65"><span className="text-white/35">Answer engine:</span> {modelStatus.answer_generation}{modelStatus.answer_model ? ` · ${modelStatus.answer_model}` : ''}</p>
+          </div>
+        ) : (
+          <p className="mt-2 text-xs text-white/45">Model configuration is unavailable until the research API responds.</p>
+        )}
+        <p className="mt-2 text-[11px] leading-5 text-white/35">{modelStatus?.note ?? 'The active model configuration is reported by the backend.'}</p>
+      </section>
 
       {/* Search bar */}
       <motion.div

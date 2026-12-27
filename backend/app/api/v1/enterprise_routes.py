@@ -678,23 +678,20 @@ async def answer_from_documents(body: AnswerRequest, current_user: dict = Depend
             "workspace_id": search_response.get("workspace_id"),
         }
 
-    grouped = {}
+    # Present every selected evidence point, not just the first point per document.
+    # This creates a useful extractive digest while keeping each claim traceable.
+    answer_lines = ["Key points found in your uploaded documents:"]
     for item in evidence:
-        grouped.setdefault(item["document_id"], []).append(item)
-
-    answer_lines = []
-    for items in grouped.values():
-        first = items[0]
-        citation = f'{first["title"]}, p. {first["page"]}' if first.get("page") else first["title"]
-        answer_lines.append(f'From {citation}: “{first["sentence"]}”')
+        citation = f'{item["title"]}, p. {item["page"]}' if item.get("page") else item["title"]
+        answer_lines.append(f'• “{item["sentence"]}” ({citation})')
     return {
         "query": body.query,
         "answer": "\n\n".join(answer_lines),
-        "answer_type": "extractive",
-        "message": "This answer is assembled from sentences in your uploaded documents. Each statement is linked to its source below; it is not an independently generated interpretation.",
+        "answer_type": "extractive_summary",
+        "message": "These key points are extracted from your uploaded documents and cited individually. They are not an independently generated interpretation.",
         "evidence": evidence,
         "passages": passages,
-        "matched_document_count": search_response.get("matched_document_count", len(grouped)),
+        "matched_document_count": search_response.get("matched_document_count", len({item.get("document_id") for item in evidence})),
         "comparison_requested": search_response.get("comparison_requested", False),
         "comparison_ready": search_response.get("comparison_ready", False),
         "workspace_id": search_response.get("workspace_id"),

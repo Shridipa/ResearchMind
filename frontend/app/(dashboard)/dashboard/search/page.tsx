@@ -1,10 +1,10 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { Search, FileText, Sliders, Clock } from 'lucide-react'
+import { Search, FileText, Sliders, Clock, GitCompareArrows } from 'lucide-react'
 import AnswerMarkdown from '@/components/search/AnswerMarkdown'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAppStore, DEMO_WORKSPACE_ID } from '@/store/appStore'
-import { answerFromDocuments, getResearchModelStatus, type DocumentAnswer, type ResearchModelStatus, type SearchResult } from '@/lib/enterprise-api'
+import { answerFromDocuments, compareDocuments, getDocuments, getResearchModelStatus, type DocumentAnswer, type DocumentComparison, type DocumentItem, type ResearchModelStatus, type SearchResult } from '@/lib/enterprise-api'
 
 const recentSearches = ['transformer attention mechanisms', 'AI adoption trends', 'market analysis']
 
@@ -52,10 +52,54 @@ export default function SearchPage() {
   const [results, setResults] = useState<(SearchResult & { snippet?: string })[] | null>(null)
   const [documentAnswer, setDocumentAnswer] = useState<DocumentAnswer | null>(null)
   const [modelStatus, setModelStatus] = useState<ResearchModelStatus | null>(null)
+  const [documents, setDocuments] = useState<DocumentItem[]>([])
+  const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>([])
+  const [comparison, setComparison] = useState<DocumentComparison | null>(null)
+  const [comparing, setComparing] = useState(false)
   const matchedSourceCount = results
     ? new Set(results.map(result => result.document_id ?? result.file_name)).size
     : 0
   const comparisonQuery = /compare|comparison|contrast|differences between|similarities between/i.test(query)
+
+  useEffect(() => {
+    if (!accessToken) return
+    let active = true
+    getDocuments(accessToken, wsId)
+      .then(res => {
+        if (!active) return
+        setDocuments(res.documents.filter(doc => doc.status === 'COMPLETED'))
+      })
+      .catch(() => { if (active) setDocuments([]) })
+    return () => { active = false }
+  }, [accessToken, wsId])
+
+  const toggleDocument = (documentId: string) => {
+    setSelectedDocumentIds(current =>
+      current.includes(documentId)
+        ? current.filter(id => id !== documentId)
+        : current.length < 8 ? [...current, documentId] : current
+    )
+  }
+
+  const handleCompare = async () => {
+    if (!accessToken || selectedDocumentIds.length < 2) return
+    setComparing(true)
+    setComparison(null)
+    try {
+      const result = await compareDocuments(
+        accessToken,
+        query.trim() || 'Compare the main arguments, evidence, methods, conclusions, and limitations.',
+        wsId,
+        selectedDocumentIds,
+        mode === 'keyword' ? 'bm25' : mode,
+      )
+      setComparison(result)
+    } catch {
+      addNotification({ type: 'error', title: 'Comparison Failed', message: 'Could not compare the selected documents. Please try again.' })
+    } finally {
+      setComparing(false)
+    }
+  }
 
   useEffect(() => {
     if (!accessToken) return
@@ -164,6 +208,61 @@ export default function SearchPage() {
           {mode === 'keyword' && 'Keyword: BM25 ranking \u2014 fastest mode, best for exact term matches'}
         </p>
       </motion.div>
+
+      <section className="card space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">Compare selected documents</p>
+            <p className="mt-1 text-xs text-white/45">Choose 2–8 completed uploads. Evidence is retrieved separately from each source.</p>
+          </div>
+          <span className="text-xs text-white/45">{selectedDocumentIds.length}/8 selected</span>
+        </div>
+        {documents.length ? (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {documents.map(doc => (
+              <label key={doc.id} className="flex min-w-0 items-center gap-2 rounded-lg border border-white/8 bg-white/[0.025] p-2.5 text-xs text-white/70">
+                <input type="checkbox" checked={selectedDocumentIds.includes(doc.id)} onChange={() => toggleDocument(doc.id)} disabled={!selectedDocumentIds.includes(doc.id) && selectedDocumentIds.length >= 8} className="accent-emerald-400" />
+                <span className="truncate">{doc.title || doc.file_name}</span>
+              </label>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-white/40">No completed documents are available to compare yet.</p>
+        )}
+        <div className="flex justify-end">
+          <button onClick={handleCompare} disabled={comparing || selectedDocumentIds.length < 2 || !query.trim()} className="btn btn-primary px-4">
+            <GitCompareArrows size={14} />
+            {comparing ? 'Comparing…' : 'Compare documents'}
+          </button>
+        </div>
+        {comparison && (
+          <div className="space-y-3 border-t border-white/10 pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-white">Document comparison</h3>
+              <span className="text-[10px] text-emerald-200/80">
+                {comparison.answer_type === 'generative' ? 'AI synthesis · ' + (comparison.answer_model || 'configured model') : comparison.answer_type === 'insufficient_evidence' ? 'Insufficient cross-source evidence' : 'Retrieved evidence only'}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {comparison.sources.map(source => (
+                <span key={source.document_id} className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] text-white/60">{source.title} · {source.passage_count} passages</span>
+              ))}
+            </div>
+            {comparison.answer ? <AnswerMarkdown content={comparison.answer} /> : <p className="text-xs text-amber-100/80">{comparison.message}</p>}
+            {comparison.passages.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-white/70">Source evidence retrieved independently</p>
+                {comparison.passages.map((passage, index) => (
+                  <div key={passage.id || index} className="rounded-lg bg-black/10 p-3">
+                    <p className="text-xs leading-5 text-white/70">{passage.snippet}</p>
+                    <p className="mt-1.5 text-[10px] text-emerald-200/75">{passage.title}{passage.page ? ' · Page ' + passage.page : ''}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
 
       <section className="card">
         <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">Try asking</p>

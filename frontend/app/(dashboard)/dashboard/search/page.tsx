@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Search, FileText, Sliders, Clock } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAppStore, DEMO_WORKSPACE_ID } from '@/store/appStore'
-import { answerFromDocuments, type DocumentAnswer, type SearchResult } from '@/lib/enterprise-api'
+import { answerFromDocuments, getResearchModelStatus, type DocumentAnswer, type ResearchModelStatus, type SearchResult } from '@/lib/enterprise-api'
 
 const recentSearches = ['transformer attention mechanisms', 'AI adoption trends', 'market analysis']
 
@@ -50,10 +50,20 @@ export default function SearchPage() {
   const [searching, setSearching] = useState(false)
   const [results, setResults] = useState<(SearchResult & { snippet?: string })[] | null>(null)
   const [documentAnswer, setDocumentAnswer] = useState<DocumentAnswer | null>(null)
+  const [modelStatus, setModelStatus] = useState<ResearchModelStatus | null>(null)
   const matchedSourceCount = results
     ? new Set(results.map(result => result.document_id ?? result.file_name)).size
     : 0
   const comparisonQuery = /compare|comparison|contrast|differences between|similarities between/i.test(query)
+
+  useEffect(() => {
+    if (!accessToken) return
+    let active = true
+    getResearchModelStatus(accessToken)
+      .then(status => { if (active) setModelStatus(status) })
+      .catch(() => { if (active) setModelStatus(null) })
+    return () => { active = false }
+  }, [accessToken])
 
   useEffect(() => {
     const initial = new URLSearchParams(window.location.search).get('query')
@@ -92,6 +102,21 @@ export default function SearchPage() {
         <h1 className="text-2xl font-bold text-white">Knowledge Explorer</h1>
         <p className="text-white/45 text-sm mt-1">Search across all your uploaded books, research papers, notes, reports, and other documents. Each passage links back to its source and page.</p>
       </div>
+
+      <section className="card">
+        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">Active research models</p>
+        {modelStatus ? (
+          <div className="mt-2 grid gap-2 sm:grid-cols-2 text-xs">
+            <p className="text-white/65"><span className="text-white/35">Embeddings:</span> {modelStatus.embedding_model}</p>
+            <p className="text-white/65"><span className="text-white/35">Retrieval:</span> {modelStatus.keyword_retrieval} + {modelStatus.vector_index}</p>
+            <p className="text-white/65"><span className="text-white/35">Reranker:</span> {modelStatus.reranker}</p>
+            <p className="text-white/65"><span className="text-white/35">Answer engine:</span> {modelStatus.answer_generation}{modelStatus.answer_model ? ` · ${modelStatus.answer_model}` : ''}</p>
+          </div>
+        ) : (
+          <p className="mt-2 text-xs text-white/45">Model configuration is unavailable until the research API responds.</p>
+        )}
+        <p className="mt-2 text-[11px] leading-5 text-white/35">{modelStatus?.note ?? 'The active model configuration is reported by the backend.'}</p>
+      </section>
 
       {/* Search bar */}
       <motion.div
@@ -142,7 +167,7 @@ export default function SearchPage() {
       <section className="card">
         <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">Try asking</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          {['Explain this concept in simple terms.', 'Where is this topic discussed?', 'Compare how different documents explain this idea.', 'What evidence supports this statement?', 'Summarise the key points about this topic.', 'Find examples, definitions, or important facts about this subject.'].map(prompt => (
+          {['Summarise the main argument of my uploaded book.', 'Explain the key concepts covered in my documents.', 'Compare the methodologies used in my uploaded papers.', 'Which findings are supported by multiple sources?', 'What limitations do the authors identify?', 'What evidence in my documents challenges this conclusion?'].map(prompt => (
             <button key={prompt} onClick={() => setQuery(prompt)} className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-white/60 transition hover:border-emerald-400/30 hover:text-white">{prompt}</button>
           ))}
         </div>
@@ -178,7 +203,7 @@ export default function SearchPage() {
               <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">Answer from your documents</p>
               <h2 className="text-base font-semibold text-white mt-1">Evidence-led response</h2>
             </div>
-            <span className="text-[10px] rounded-full border border-emerald-300/20 px-2 py-1 text-emerald-200">Source-grounded</span>
+            <span className="text-[10px] rounded-full border border-emerald-300/20 px-2 py-1 text-emerald-200">{documentAnswer.answer_type === 'generative' ? `AI synthesis · ${documentAnswer.answer_model ?? 'configured model'}` : documentAnswer.answer_type === 'no_evidence' ? 'No supporting evidence' : documentAnswer.answer_type === 'clarification' ? 'Needs a topic' : 'Extractive evidence · no LLM'}</span>
           </div>
           {documentAnswer.answer ? (
             <div className="space-y-3">

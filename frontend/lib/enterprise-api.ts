@@ -256,3 +256,42 @@ export async function compareDocuments(
     token,
   )
 }
+
+export type ExternalResearchWork = {
+  id: string | null
+  title: string
+  year?: number | null
+  publication_date?: string | null
+  authors: string[]
+  abstract?: string | null
+  doi?: string | null
+  type?: string | null
+  cited_by_count: number
+  is_open_access: boolean
+  open_access_url?: string | null
+  landing_page_url?: string | null
+  venue?: string | null
+  topics: string[]
+  provider: 'OpenAlex'
+}
+
+export type ResearchDiscoveryResponse = {
+  query: string
+  provider: string
+  results: ExternalResearchWork[]
+  result_count: number
+  evidence_scope: 'external_metadata'
+  message: string
+}
+
+export async function discoverExternalResearch(
+  token: string,
+  query: string,
+  limit = 8,
+) {
+  return apiFetch<ResearchDiscoveryResponse>(
+    '/research/discover',
+    { method: 'POST', body: JSON.stringify({ query, limit }) },
+    token,
+  )
+}

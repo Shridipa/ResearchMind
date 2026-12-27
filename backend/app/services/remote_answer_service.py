@@ -291,9 +291,9 @@ Rules:
                     {
                         "role": "user",
                         "content": (
-                            "SOURCE EXCERPTS (only permitted evidence):\\n\\n"
-                            + "\\n\\n".join(source_blocks)
-                            + "\\n\\nDRAFT TO AUDIT:\\n"
+                            "SOURCE EXCERPTS (only permitted evidence):\n\n"
+                            + "\n\n".join(source_blocks)
+                            + "\n\nDRAFT TO AUDIT:\n"
                             + answer
                         ),
                     },

@@ -182,7 +182,7 @@ export default function SearchPage() {
           </div>
           {documentAnswer.answer ? (
             <div className="space-y-3">
-              {documentAnswer.answer.split(/\\n\\n/).map((paragraph, index) => (
+              {documentAnswer.answer.split(/\n\n/).map((paragraph, index) => (
                 <p key={index} className="text-sm leading-7 text-white/80">{paragraph}</p>
               ))}
             </div>

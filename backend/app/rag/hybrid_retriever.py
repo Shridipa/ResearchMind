@@ -50,7 +50,7 @@ def reciprocal_rank_fusion(
         item["bm25"] = float(score)
         item["rrf"] += bm25_weight / (rank_constant + rank)
 
-    ideal_score = (semantic_weight + bm25_weight) / (rank_constant + 1)
+    ideal_score = max(semantic_weight, bm25_weight) / (rank_constant + 1)
     fused = [
         (
             item["chunk"],

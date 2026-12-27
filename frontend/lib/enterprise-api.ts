@@ -117,7 +117,9 @@ export type AnswerEvidence = {
 export type DocumentAnswer = {
   query: string
   answer: string
-  answer_type: 'extractive' | string
+  answer_type: 'extractive' | 'generative' | 'clarification' | 'no_evidence' | string
+  answer_model?: string | null
+  generation_mode?: string
   message: string
   needs_clarification?: boolean
   evidence: AnswerEvidence[]
@@ -134,7 +136,7 @@ export async function answerFromDocuments(
   mode: 'hybrid' | 'semantic' | 'bm25' = 'hybrid',
 ) {
   return apiFetch<DocumentAnswer>(
-    '/answer',
+    '/research/answer',
     { method: 'POST', body: JSON.stringify({ query, workspace_id: workspaceId, mode, limit: 30 }) },
     token,
   )

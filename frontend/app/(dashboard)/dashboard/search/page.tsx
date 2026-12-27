@@ -49,11 +49,21 @@ export default function SearchPage() {
   const [mode, setMode] = useState<'hybrid' | 'semantic' | 'keyword'>('hybrid')
   const [searching, setSearching] = useState(false)
   const [results, setResults] = useState<(SearchResult & { snippet?: string })[] | null>(null)
-  const [documentAnswer, setDocumentAnswer] = useState<DocumentAnswer | null>(null)\n  const [modelStatus, setModelStatus] = useState<ResearchModelStatus | null>(null)
+  const [documentAnswer, setDocumentAnswer] = useState<DocumentAnswer | null>(null)
+  const [modelStatus, setModelStatus] = useState<ResearchModelStatus | null>(null)
   const matchedSourceCount = results
     ? new Set(results.map(result => result.document_id ?? result.file_name)).size
     : 0
   const comparisonQuery = /compare|comparison|contrast|differences between|similarities between/i.test(query)
+
+  useEffect(() => {
+    if (!accessToken) return
+    let active = true
+    getResearchModelStatus(accessToken)
+      .then(status => { if (active) setModelStatus(status) })
+      .catch(() => { if (active) setModelStatus(null) })
+    return () => { active = false }
+  }, [accessToken])
 
   useEffect(() => {
     const initial = new URLSearchParams(window.location.search).get('query')

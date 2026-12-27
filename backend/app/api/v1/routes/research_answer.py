@@ -50,11 +50,11 @@ async def research_model_status(current_user: dict = Depends(get_current_user)):
         "vector_index": "FAISS",
         "reranker": "Embedding cosine similarity (same embedding model)",
         "cross_encoder_enabled": False,
-        "answer_generation": "OpenRouter instruction model" if remote_enabled and configured_model_is_free else "Extractive evidence mode",
-        "answer_model": settings.openrouter_model if remote_enabled and configured_model_is_free else None,
+        "answer_generation": f"{provider.title()} instruction model" if remote_enabled else "Extractive evidence mode",
+        "answer_provider": provider,\n        "answer_model": configured_model if remote_enabled else None,
         "remote_generation_enabled": remote_enabled and configured_model_is_free,
         "remote_generation_requires_opt_in": True,
-        "remote_generation_free_model_only": True,
+        "remote_generation_free_model_only": True,\n        "provider_key_configured": provider_key_configured,
         "local_summarization_models": [
             "sshleifer/distilbart-cnn-12-6",
             "google/pegasus-arxiv",
@@ -63,7 +63,8 @@ async def research_model_status(current_user: dict = Depends(get_current_user)):
         "note": (
             "The Knowledge Explorer answer endpoint uses a generative model only when "
             "remote generation is explicitly enabled, an API key is configured, and "
-            "the selected model ID ends in :free. Otherwise it returns source-extractive evidence."
+            "a supported free-tier model is selected. Groq supports openai/gpt-oss-120b and openai/gpt-oss-20b; "
+            "OpenRouter supports openrouter/free or model IDs ending in :free. Otherwise it returns source-extractive evidence."
         ),
     }
 

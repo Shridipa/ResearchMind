@@ -70,12 +70,14 @@ class RemoteAnswerService:
                 max_retries=1,
             )
             source_blocks = []
+            source_map: dict[int, str] = {}
             for index, passage in enumerate(passages[:18], start=1):
                 title = passage.get("title") or passage.get("file_name") or "Uploaded document"
                 page = passage.get("page")
                 citation = f"{title}, page {page}" if page else title
-                excerpt = (passage.get("snippet") or "")[:1400]
-                if excerpt.strip():
+                excerpt = (passage.get("snippet") or "").strip()[:1400]
+                if excerpt:
+                    source_map[index] = citation
                     source_blocks.append(f"[S{index}] {citation}\n{excerpt}")
 
             if not source_blocks:
@@ -134,8 +136,37 @@ ANSWER FORMAT
             answer = (response.choices[0].message.content or "").strip()
             if not answer:
                 return None, "The configured model returned an empty answer. Showing evidence instead.", None
+
+            # Do not let the model introduce source labels that were not supplied
+            # to it. If it fails to cite any supplied excerpt, prefer the
+            # deterministic extractive response over an untraceable synthesis.
+            import re
+
+            marker_pattern = re.compile(r"\\[S(\\d+)\\]")
+            cited_ids = {int(value) for value in marker_pattern.findall(answer)}
+            valid_ids = set(source_map)
+            invalid_ids = cited_ids - valid_ids
+            if invalid_ids:
+                answer = marker_pattern.sub(
+                    lambda match: match.group(0) if int(match.group(1)) in valid_ids else "",
+                    answer,
+                )
+            if not (cited_ids & valid_ids):
+                return (
+                    None,
+                    "The model returned no verifiable source citations. Showing retrieved evidence instead.",
+                    None,
+                )
+
             actual_model = getattr(response, "model", None) or model
-            return answer, f"Generated with {actual_model}; grounded in retrieved document excerpts.", actual_model
+            citation_note = ""
+            if invalid_ids:
+                citation_note = " Invalid source markers were removed before display."
+            return (
+                answer,
+                f"Generated with {actual_model}; grounded in retrieved document excerpts.{citation_note}",
+                actual_model,
+            )
         except Exception as exc:
             logger.exception("ResearchMind remote answer generation failed")
             return None, (

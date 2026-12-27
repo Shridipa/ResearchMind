@@ -10,6 +10,7 @@ from app.auth.dependencies import get_current_user
 from app.core.config import settings
 from app.api.v1.enterprise_routes import DEMO_WORKSPACE_ID, SearchRequest, _answer_sentences, unified_search
 from app.services.remote_answer_service import remote_answer_service
+from app.services.demo_store import demo_store
 
 router = APIRouter()
 

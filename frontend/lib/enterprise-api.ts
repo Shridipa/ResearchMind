@@ -119,6 +119,7 @@ export type DocumentAnswer = {
   answer: string
   answer_type: 'extractive' | string
   message: string
+  needs_clarification?: boolean
   evidence: AnswerEvidence[]
   passages: SearchResult[]
   matched_document_count: number

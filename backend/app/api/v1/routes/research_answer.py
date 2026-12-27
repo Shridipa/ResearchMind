@@ -44,12 +44,13 @@ def _build_retrieval_queries(query: str) -> list[str]:
     if not any(signal in normalized for signal in broad_signals):
         return [query]
 
+    # Keep expansions document-neutral. Paper-specific terms such as datasets and
+    # experiments often pollute retrieval for books, manuals, and narrative reports.
     facets = [
-        "central thesis main argument purpose and key claims",
-        "major themes key concepts definitions and explanations",
-        "reasoning supporting evidence examples case studies and illustrations",
-        "methods methodology data sources datasets experiments and evaluation",
-        "findings conclusions implications limitations assumptions and unanswered questions",
+        "central argument thesis purpose and key claims",
+        "major themes key concepts and recurring ideas",
+        "examples case studies events and supporting evidence",
+        "conclusions implications caveats and unanswered questions",
     ]
     return [query] + [f"{query} {facet}" for facet in facets]
 
@@ -138,19 +139,27 @@ async def research_answer(
         result = await unified_search(search_request, current_user)
         if len(result.get("results", [])) > len(best_search_response.get("results", [])):
             best_search_response = result
-        for passage in result.get("results", []):
+        for rank, passage in enumerate(result.get("results", []), start=1):
             key = str(passage.get("id") or (
                 passage.get("document_id"), passage.get("page"), passage.get("snippet")
             ))
-            old = merged_passages.get(key)
-            if old is None or float(passage.get("score") or 0) > float(old.get("score") or 0):
-                merged_passages[key] = passage
+            entry = merged_passages.get(key)
+            if entry is None:
+                entry = {**passage, "_fusion_score": 0.0}
+                merged_passages[key] = entry
+            # Reciprocal-rank fusion avoids comparing raw scores from different
+            # query variants, whose score scales may not be directly comparable.
+            entry["_fusion_score"] += 1.0 / (60 + rank)
+            if float(passage.get("score") or 0) > float(entry.get("score") or 0):
+                entry["score"] = passage.get("score")
 
     passages = sorted(
         merged_passages.values(),
-        key=lambda item: float(item.get("score") or 0),
+        key=lambda item: item.get("_fusion_score", 0.0),
         reverse=True,
     )[:40]
+    for passage in passages:
+        passage.pop("_fusion_score", None)
     if not passages:
         return {
             "query": query,

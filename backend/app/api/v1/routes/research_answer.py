@@ -1,17 +1,14 @@
 """Research answer endpoints for the Knowledge Explorer."""
 from __future__ import annotations
 
+import re
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
 
 from app.auth.dependencies import get_current_user
 from app.core.config import settings
-from app.api.v1.enterprise_routes import (
-    DEMO_WORKSPACE_ID,
-    SearchRequest,
-    _answer_sentences,
-    unified_search,
-)
+from app.api.v1.enterprise_routes import DEMO_WORKSPACE_ID, SearchRequest, _answer_sentences, unified_search
 from app.services.remote_answer_service import remote_answer_service
 
 router = APIRouter()
@@ -23,8 +20,6 @@ class ResearchAnswerRequest(SearchRequest):
 
 def _is_generic_prompt(query: str) -> bool:
     """Only clarify exact suggestion-chip prompts, never questions with a named subject."""
-    import re
-
     normalized = re.sub(r"[^a-z0-9 ]+", " ", query.lower())
     normalized = " ".join(normalized.split())
     return normalized in {
@@ -38,33 +33,69 @@ def _is_generic_prompt(query: str) -> bool:
     }
 
 
+def _build_retrieval_queries(query: str) -> list[str]:
+    """Expand broad document-analysis questions into focused evidence searches."""
+    normalized = query.lower()
+    broad_signals = (
+        "main contributions", "main argument", "key points", "overview",
+        "summarise", "summarize", "analyze", "analyse", "comprehensive",
+        "methods", "datasets", "results", "limitations", "themes",
+    )
+    if not any(signal in normalized for signal in broad_signals):
+        return [query]
+
+    facets = [
+        "central thesis main argument purpose and key claims",
+        "major themes key concepts definitions and explanations",
+        "reasoning supporting evidence examples case studies and illustrations",
+        "methods methodology data sources datasets experiments and evaluation",
+        "findings conclusions implications limitations assumptions and unanswered questions",
+    ]
+    return [query] + [f"{query} {facet}" for facet in facets]
+
+
+def _answer_provider_status() -> tuple[str, str, bool, bool]:
+    provider = settings.answer_provider.strip().lower()
+    if provider == "groq":
+        model = settings.groq_model.strip()
+        allowed = model in {"openai/gpt-oss-120b", "openai/gpt-oss-20b"}
+        key_configured = bool(settings.groq_api_key)
+    else:
+        model = settings.openrouter_model.strip()
+        allowed = model == "openrouter/free" or model.endswith(":free")
+        key_configured = bool(settings.openrouter_api_key)
+    enabled = bool(settings.enable_remote_answer_generation and key_configured and allowed)
+    return provider, model, allowed, enabled
+
+
 @router.get("/models", tags=["Research"])
 async def research_model_status(current_user: dict = Depends(get_current_user)):
-    """Expose the actual active model configuration without revealing credentials."""
-    remote_enabled = bool(settings.enable_remote_answer_generation and settings.openrouter_api_key)
-    configured_model = settings.openrouter_model.strip()
-    configured_model_is_free = configured_model == "openrouter/free" or configured_model.endswith(":free")
+    """Expose active model configuration without revealing credentials."""
+    provider, model, allowed, enabled = _answer_provider_status()
     return {
         "embedding_model": settings.embedding_model,
         "keyword_retrieval": "BM25",
         "vector_index": "FAISS",
         "reranker": "Embedding cosine similarity (same embedding model)",
         "cross_encoder_enabled": False,
-        "answer_generation": f"{provider.title()} instruction model" if remote_enabled else "Extractive evidence mode",
-        "answer_provider": provider,\n        "answer_model": configured_model if remote_enabled else None,
-        "remote_generation_enabled": remote_enabled and configured_model_is_free,
+        "answer_generation": f"{provider.title()} instruction model" if enabled else "Extractive evidence mode",
+        "answer_provider": provider,
+        "answer_model": model if enabled else None,
+        "remote_generation_enabled": enabled,
         "remote_generation_requires_opt_in": True,
-        "remote_generation_free_model_only": True,\n        "provider_key_configured": provider_key_configured,
+        "remote_generation_free_model_only": True,
+        "provider_key_configured": bool(
+            settings.groq_api_key if provider == "groq" else settings.openrouter_api_key
+        ),
         "local_summarization_models": [
             "sshleifer/distilbart-cnn-12-6",
             "google/pegasus-arxiv",
             "t5-small",
         ],
         "note": (
-            "The Knowledge Explorer answer endpoint uses a generative model only when "
-            "remote generation is explicitly enabled, an API key is configured, and "
-            "a supported free-tier model is selected. Groq supports openai/gpt-oss-120b and openai/gpt-oss-20b; "
-            "OpenRouter supports openrouter/free or model IDs ending in :free. Otherwise it returns source-extractive evidence."
+            "Remote synthesis requires explicit opt-in, a provider key, and an approved free-tier model. "
+            "Groq supports openai/gpt-oss-120b and openai/gpt-oss-20b; OpenRouter supports "
+            "openrouter/free or model IDs ending in :free. Otherwise the endpoint returns extracted evidence."
         ),
     }
 
@@ -93,16 +124,33 @@ async def research_answer(
             "answer_model": None,
         }
 
-    search_request = SearchRequest(
-        query=query,
-        workspace_id=workspace_id,
-        mode=body.mode,
-        filters=body.filters,
-        limit=body.limit,
-        offset=0,
-    )
-    search_response = await unified_search(search_request, current_user)
-    passages = search_response.get("results", [])
+    merged_passages: dict[str, dict] = {}
+    best_search_response: dict = {}
+    for retrieval_query in _build_retrieval_queries(query):
+        search_request = SearchRequest(
+            query=retrieval_query,
+            workspace_id=workspace_id,
+            mode=body.mode,
+            filters=body.filters,
+            limit=min(body.limit, 40),
+            offset=0,
+        )
+        result = await unified_search(search_request, current_user)
+        if len(result.get("results", [])) > len(best_search_response.get("results", [])):
+            best_search_response = result
+        for passage in result.get("results", []):
+            key = str(passage.get("id") or (
+                passage.get("document_id"), passage.get("page"), passage.get("snippet")
+            ))
+            old = merged_passages.get(key)
+            if old is None or float(passage.get("score") or 0) > float(old.get("score") or 0):
+                merged_passages[key] = passage
+
+    passages = sorted(
+        merged_passages.values(),
+        key=lambda item: float(item.get("score") or 0),
+        reverse=True,
+    )[:40]
     if not passages:
         return {
             "query": query,
@@ -122,32 +170,28 @@ async def research_answer(
         }
 
     evidence = _answer_sentences(query, passages)
-    generated_answer, generation_message, actual_answer_model = await remote_answer_service.generate(query, passages)
+    generated_answer, generation_message, actual_answer_model = await remote_answer_service.generate(
+        query, passages
+    )
     if generated_answer:
         answer = generated_answer
         answer_type = "generative"
         answer_model = actual_answer_model
         message = generation_message
     else:
-        # A deterministic fallback remains available even if remote inference is
-        # disabled, rate-limited, or temporarily unavailable.
-        if evidence:
-            answer_lines = ["Key evidence retrieved from your uploaded documents:"]
-            for item in evidence:
-                citation = (
-                    f'{item["title"]}, p. {item["page"]}'
-                    if item.get("page")
-                    else item["title"]
-                )
-                answer_lines.append(f'• “{item["sentence"]}” ({citation})')
-            answer = "\n\n".join(answer_lines)
-        else:
-            answer = ""
+        answer_lines = ["Key evidence retrieved from your uploaded documents:"]
+        for item in evidence:
+            citation = (
+                f'{item["title"]}, p. {item["page"]}'
+                if item.get("page") else item["title"]
+            )
+            answer_lines.append(f'• “{item["sentence"]}” ({citation})')
+        answer = "\n\n".join(answer_lines) if evidence else ""
         answer_type = "extractive"
         answer_model = None
-        message = generation_message if not evidence else (
-            generation_message + " The response below is extracted evidence, not generated interpretation."
-        )
+        message = generation_message
+        if evidence:
+            message += " The response below is extracted evidence, not generated interpretation."
 
     return {
         "query": query,
@@ -157,9 +201,9 @@ async def research_answer(
         "message": message,
         "evidence": evidence,
         "passages": passages,
-        "matched_document_count": search_response.get("matched_document_count", 0),
-        "comparison_requested": search_response.get("comparison_requested", False),
-        "comparison_ready": search_response.get("comparison_ready", False),
+        "matched_document_count": best_search_response.get("matched_document_count", 0),
+        "comparison_requested": best_search_response.get("comparison_requested", False),
+        "comparison_ready": best_search_response.get("comparison_ready", False),
         "workspace_id": workspace_id,
         "answer_model": answer_model,
         "generation_mode": answer_type,

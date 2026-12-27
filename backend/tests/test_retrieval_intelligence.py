@@ -35,6 +35,12 @@ def test_rrf_combines_independent_rankings_without_duplicate_chunks():
     assert next(row for row in fused if row[0].chunk_id == "b")[3] == 12.0
 
 
+def test_rrf_keeps_bm25_only_candidates_above_legacy_evidence_threshold():
+    chunk = _chunk("bm25-only")
+    fused = reciprocal_rank_fusion([], [(chunk, 100.0)])
+    assert fused[0][1] > 0.45
+
+
 def test_rrf_is_not_sensitive_to_raw_bm25_score_scale():
     a, b = _chunk("a"), _chunk("b")
     first = reciprocal_rank_fusion([(a, 0.9), (b, 0.8)], [(b, 1000.0), (a, 1.0)])

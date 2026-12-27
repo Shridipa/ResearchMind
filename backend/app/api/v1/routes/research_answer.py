@@ -56,6 +56,21 @@ def _build_retrieval_queries(query: str) -> list[str]:
     return [query] + [f"{query} {facet}" for facet in facets]
 
 
+def _citation_source_map(passages: list[dict]) -> list[dict]:
+    """Return the exact excerpt-to-source mapping used by remote synthesis."""
+    sources = []
+    for index, passage in enumerate(passages[:18], start=1):
+        if not (passage.get("snippet") or "").strip():
+            continue
+        sources.append({
+            "marker": f"[S{index}]",
+            "document_id": passage.get("document_id"),
+            "title": passage.get("title") or passage.get("file_name") or "Uploaded document",
+            "page": passage.get("page"),
+        })
+    return sources
+
+
 def _answer_provider_status() -> tuple[str, str, bool, bool]:
     provider = settings.answer_provider.strip().lower()
     if provider == "groq":
@@ -180,6 +195,7 @@ async def research_answer(
         }
 
     evidence = _answer_sentences(query, passages)
+    citation_sources = _citation_source_map(passages)
     generated_answer, generation_message, actual_answer_model = await remote_answer_service.generate(
         query, passages
     )
@@ -210,6 +226,7 @@ async def research_answer(
         "needs_clarification": False,
         "message": message,
         "evidence": evidence,
+        "citation_sources": citation_sources,
         "passages": passages,
         "matched_document_count": best_search_response.get("matched_document_count", 0),
         "comparison_requested": best_search_response.get("comparison_requested", False),
@@ -306,6 +323,7 @@ async def compare_documents(
         combined_passages,
     )
     evidence = _answer_sentences(query, combined_passages)
+    citation_sources = _citation_source_map(combined_passages)
     if generated_answer:
         answer = generated_answer
         answer_type = "generative"
@@ -324,6 +342,7 @@ async def compare_documents(
         "answer_model": answer_model,
         "sources": per_source,
         "evidence": evidence,
+        "citation_sources": citation_sources,
         "passages": combined_passages,
         "matched_document_count": len(per_source),
         "workspace_id": workspace_id,

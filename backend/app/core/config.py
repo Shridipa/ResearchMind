@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     use_local_summarization: bool = Field(default=True)
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     llm_provider: str = Field(default="openrouter")
+    # Knowledge Explorer answer provider; remote inference remains explicitly opt-in.
+    answer_provider: str = Field(default="groq")
+    groq_api_key: str | None = Field(default=None, repr=False)
+    groq_base_url: str = Field(default="https://api.groq.com/openai/v1")
+    groq_model: str = Field(default="openai/gpt-oss-120b")
     # Remote document inference is opt-in to protect uploaded research and avoid surprise usage.
     enable_remote_answer_generation: bool = Field(default=False)
     openai_api_key: str | None = Field(default=None, repr=False)

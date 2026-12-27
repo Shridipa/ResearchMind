@@ -521,6 +521,129 @@ async def unified_search(body: SearchRequest, current_user: dict = Depends(get_c
         "workspace_id": workspace_id,
     }
 
+
+class AnswerRequest(SearchRequest):
+    limit: int = 30
+
+
+def _answer_sentences(query: str, passages: list[dict]) -> list[dict]:
+    """Build a transparent extractive answer from retrieved source sentences.
+
+    This intentionally uses no hosted model/API: every sentence in the answer
+    is copied from an indexed passage and can be traced to its document/page.
+    """
+    import re
+
+    stop_words = {
+        "what", "which", "where", "when", "who", "why", "how", "does", "do",
+        "did", "the", "a", "an", "is", "are", "was", "were", "be", "been",
+        "being", "this", "that", "these", "those", "it", "its", "in", "on",
+        "at", "to", "of", "for", "from", "with", "about", "and", "or",
+        "as", "by", "explain", "describe", "discuss", "summarise", "summarize",
+        "summary", "find", "show", "tell", "me", "please", "evidence",
+        "supports", "support", "statement", "document", "documents", "book",
+        "books", "paper", "papers", "different", "between", "compare",
+        "comparison", "contrast", "similarities", "differences", "idea",
+        "concept", "simple", "terms", "key", "points", "topic",
+    }
+    terms = {
+        token for token in re.findall(r"[a-zA-Z0-9]{3,}", query.lower())
+        if token not in stop_words
+    }
+    if not terms:
+        return []
+
+    candidates = []
+    for passage in passages:
+        text = passage.get("snippet") or ""
+        for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9“\"'])", text):
+            clean = " ".join(sentence.split()).strip(" •-")
+            if len(clean) < 45:
+                continue
+            words = set(re.findall(r"[a-zA-Z0-9]{3,}", clean.lower()))
+            overlap = terms.intersection(words)
+            if not overlap:
+                continue
+            relevance = len(overlap) / max(len(terms), 1)
+            score = relevance * 0.8 + min(float(passage.get("score") or 0), 1.0) * 0.2
+            candidates.append({
+                "sentence": clean,
+                "document_id": passage.get("document_id"),
+                "title": passage.get("title") or passage.get("file_name") or "Document",
+                "page": passage.get("page"),
+                "snippet": text,
+                "score": score,
+                "matched_terms": sorted(overlap),
+            })
+
+    # Prefer the strongest distinct evidence sentences, avoiding repetition
+    # from the same page and near-identical sentences.
+    candidates.sort(key=lambda item: item["score"], reverse=True)
+    selected = []
+    seen = set()
+    page_counts = {}
+    for item in candidates:
+        normalized = re.sub(r"\W+", " ", item["sentence"].lower()).strip()
+        page_key = (item["document_id"], item["page"])
+        if normalized in seen or page_counts.get(page_key, 0) >= 2:
+            continue
+        seen.add(normalized)
+        page_counts[page_key] = page_counts.get(page_key, 0) + 1
+        selected.append(item)
+        if len(selected) >= 6:
+            break
+    return selected
+
+
+@router.post("/answer", tags=["Search"])
+async def answer_from_documents(body: AnswerRequest, current_user: dict = Depends(get_current_user)):
+    """Return an evidence-led answer grounded only in indexed workspace passages."""
+    search_response = await unified_search(body, current_user)
+    passages = search_response.get("results", [])
+    if not passages:
+        return {
+            "query": body.query,
+            "answer": "",
+            "answer_type": "extractive",
+            "message": "No relevant passages were found. Check that your PDF has finished indexing, then try a more specific question.",
+            "evidence": [],
+            "matched_document_count": 0,
+            "workspace_id": search_response.get("workspace_id"),
+        }
+
+    evidence = _answer_sentences(body.query, passages)
+    if not evidence:
+        return {
+            "query": body.query,
+            "answer": "",
+            "answer_type": "extractive",
+            "message": "Your question is too broad to identify supporting evidence. Add the specific topic, claim, or statement you want to investigate.",
+            "evidence": [],
+            "matched_document_count": search_response.get("matched_document_count", 0),
+            "workspace_id": search_response.get("workspace_id"),
+        }
+
+    grouped = {}
+    for item in evidence:
+        grouped.setdefault(item["document_id"], []).append(item)
+
+    answer_lines = []
+    for items in grouped.values():
+        first = items[0]
+        citation = f'{first["title"]}, p. {first["page"]}' if first.get("page") else first["title"]
+        answer_lines.append(f'From {citation}: “{first["sentence"]}”')
+    return {
+        "query": body.query,
+        "answer": "\n\n".join(answer_lines),
+        "answer_type": "extractive",
+        "message": "This answer is assembled from sentences in your uploaded documents. Each statement is linked to its source below; it is not an independently generated interpretation.",
+        "evidence": evidence,
+        "matched_document_count": search_response.get("matched_document_count", len(grouped)),
+        "comparison_requested": search_response.get("comparison_requested", False),
+        "comparison_ready": search_response.get("comparison_ready", False),
+        "workspace_id": search_response.get("workspace_id"),
+    }
+
 # ADMIN
 # ─────────────────────────────────────────────
 

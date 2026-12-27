@@ -142,7 +142,7 @@ ANSWER FORMAT
             # deterministic extractive response over an untraceable synthesis.
             import re
 
-            marker_pattern = re.compile(r"\\[S(\\d+)\\]")
+            marker_pattern = re.compile(r"\[S(\d+)\]")
             cited_ids = {int(value) for value in marker_pattern.findall(answer)}
             valid_ids = set(source_map)
             invalid_ids = cited_ids - valid_ids

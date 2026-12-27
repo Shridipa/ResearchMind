@@ -1,5 +1,7 @@
 from typing import Optional
 
+from app.core.config import settings
+
 from app.rag.bm25_index import BM25Index
 from app.rag.embeddings import EmbeddingModel
 from app.rag.hybrid_retriever import HybridRetriever, RetrievalStats
@@ -39,7 +41,11 @@ class Retriever:
         # Initialize hybrid retriever if BM25 index is provided
         self.hybrid_retriever: Optional[HybridRetriever] = None
         if use_hybrid and bm25_index:
-            reranker = Reranker(embedder, use_cross_encoder=False)
+            reranker = Reranker(
+                embedder,
+                use_cross_encoder=settings.enable_cross_encoder_reranking,
+                cross_encoder_model=settings.cross_encoder_model,
+            )
             self.hybrid_retriever = HybridRetriever(
                 embedder=embedder,
                 vector_store=vector_store,

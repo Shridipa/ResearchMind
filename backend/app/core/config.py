@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     metadata_path: Path = INDEXES_ROOT / "metadata.json"
     use_local_summarization: bool = Field(default=True)
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    # Cross-encoder adds CPU/RAM cost; keep disabled on the free Render instance.
+    enable_cross_encoder_reranking: bool = Field(default=False)
+    cross_encoder_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     llm_provider: str = Field(default="openrouter")
     # Knowledge Explorer answer provider; remote inference remains explicitly opt-in.
     answer_provider: str = Field(default="groq")

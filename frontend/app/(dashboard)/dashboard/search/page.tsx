@@ -154,6 +154,7 @@ export default function SearchPage() {
           <div className="mt-2 grid gap-2 sm:grid-cols-2 text-xs">
             <p className="text-white/65"><span className="text-white/35">Embeddings:</span> {modelStatus.embedding_model}</p>
             <p className="text-white/65"><span className="text-white/35">Retrieval:</span> {modelStatus.keyword_retrieval} + {modelStatus.vector_index}</p>
+            <p className="text-white/65"><span className="text-white/35">Fusion:</span> {modelStatus.retrieval_fusion}</p>
             <p className="text-white/65"><span className="text-white/35">Reranker:</span> {modelStatus.reranker}</p>
             <p className="text-white/65"><span className="text-white/35">Answer engine:</span> {modelStatus.answer_generation}{modelStatus.answer_model ? ` · ${modelStatus.answer_model}` : ''}</p>
           </div>

@@ -89,12 +89,19 @@ def _answer_provider_status() -> tuple[str, str, bool, bool]:
 async def research_model_status(current_user: dict = Depends(get_current_user)):
     """Expose active model configuration without revealing credentials."""
     provider, model, allowed, enabled = _answer_provider_status()
+    hashing_active = settings.environment == "test" or settings.embedding_model.strip().lower() == "hashing"
     return {
-        "embedding_model": settings.embedding_model,
+        "embedding_model": "hashing (test/offline fallback)" if hashing_active else settings.embedding_model,
+        "embedding_backend": "hashing" if hashing_active else "sentence-transformers",
         "keyword_retrieval": "BM25",
         "vector_index": "FAISS",
-        "reranker": "Embedding cosine similarity (same embedding model)",
-        "cross_encoder_enabled": False,
+        "retrieval_fusion": "Reciprocal Rank Fusion (RRF)",
+        "reranker": (
+            f"Independent CrossEncoder · {settings.cross_encoder_model}"
+            if settings.enable_cross_encoder_reranking
+            else "RRF ranking (independent CrossEncoder disabled for low-memory deployment)"
+        ),
+        "cross_encoder_enabled": settings.enable_cross_encoder_reranking,
         "answer_generation": f"{provider.title()} instruction model" if enabled else "Extractive evidence mode",
         "answer_provider": provider,
         "answer_model": model if enabled else None,

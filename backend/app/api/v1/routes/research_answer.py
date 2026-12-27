@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from app.auth.dependencies import get_current_user
 from app.core.config import settings
 from app.api.v1.enterprise_routes import DEMO_WORKSPACE_ID, SearchRequest, _answer_sentences, unified_search
-from app.services.remote_answer_service import remote_answer_service
+from app.services.remote_answer_service import remote_answer_service, select_synthesis_passages
 from app.services.demo_store import demo_store
 
 router = APIRouter()
@@ -195,9 +195,12 @@ async def research_answer(
         }
 
     evidence = _answer_sentences(query, passages)
-    citation_sources = _citation_source_map(passages)
+    # Search can return many passages from a highly ranked but unrelated source.
+    # Select the most query-relevant excerpts before the 18-passage model limit.
+    synthesis_passages = select_synthesis_passages(query, passages, limit=18)
+    citation_sources = _citation_source_map(synthesis_passages)
     generated_answer, generation_message, actual_answer_model = await remote_answer_service.generate(
-        query, passages
+        query, synthesis_passages
     )
     if generated_answer:
         answer = generated_answer

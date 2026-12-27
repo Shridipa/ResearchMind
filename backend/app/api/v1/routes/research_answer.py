@@ -122,11 +122,11 @@ async def research_answer(
         }
 
     evidence = _answer_sentences(query, passages)
-    generated_answer, generation_message = await remote_answer_service.generate(query, passages)
+    generated_answer, generation_message, actual_answer_model = await remote_answer_service.generate(query, passages)
     if generated_answer:
         answer = generated_answer
         answer_type = "generative"
-        answer_model = settings.openrouter_model
+        answer_model = actual_answer_model
         message = generation_message
     else:
         # A deterministic fallback remains available even if remote inference is

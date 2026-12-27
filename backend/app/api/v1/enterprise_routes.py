@@ -595,9 +595,62 @@ def _answer_sentences(query: str, passages: list[dict]) -> list[dict]:
     return selected
 
 
+def _needs_topic_clarification(query: str) -> bool:
+    """Detect suggestion-chip prompts that do not name an actual subject."""
+    import re
+
+    normalized = re.sub(r"[^a-z0-9 ]+", " ", query.lower())
+    normalized = " ".join(normalized.split())
+    generic_prompts = {
+        "explain this concept in simple terms",
+        "where is this topic discussed",
+        "compare how different documents explain this idea",
+        "what evidence supports this statement",
+        "summarise the key points about this topic",
+        "summarize the key points about this topic",
+        "find examples definitions or important facts about this subject",
+    }
+    if normalized in generic_prompts:
+        return True
+
+    vague_references = (
+        "this topic", "this concept", "this idea", "this statement",
+        "this subject", "the topic", "the concept", "the idea",
+    )
+    has_reference = any(ref in normalized for ref in vague_references)
+    meaningful_terms = [
+        token for token in normalized.split()
+        if len(token) >= 3 and token not in {
+            "explain", "simple", "terms", "where", "discussed", "compare",
+            "different", "documents", "what", "evidence", "supports",
+            "statement", "summarise", "summarize", "key", "points",
+            "about", "find", "examples", "definitions", "important",
+            "facts", "subject", "topic", "concept", "idea", "this",
+            "the", "how",
+        }
+    ]
+    return has_reference and not meaningful_terms
+
+
 @router.post("/answer", tags=["Search"])
 async def answer_from_documents(body: AnswerRequest, current_user: dict = Depends(get_current_user)):
     """Return an evidence-led answer grounded only in indexed workspace passages."""
+    query = body.query.strip()
+    if _needs_topic_clarification(query):
+        return {
+            "query": query,
+            "answer": "",
+            "answer_type": "clarification",
+            "needs_clarification": True,
+            "message": "Please name the topic, concept, idea, or statement you want to investigate. For example: “Summarise the book’s discussion of investor psychology.”",
+            "evidence": [],
+            "passages": [],
+            "matched_document_count": 0,
+            "comparison_requested": False,
+            "comparison_ready": False,
+            "workspace_id": body.workspace_id or current_user.get("workspace_id", DEMO_WORKSPACE_ID),
+        }
+
     search_response = await unified_search(body, current_user)
     passages = search_response.get("results", [])
     if not passages:

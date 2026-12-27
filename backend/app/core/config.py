@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     use_local_summarization: bool = Field(default=True)
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     llm_provider: str = Field(default="openrouter")
+    # Remote document inference is opt-in to protect uploaded research and avoid surprise usage.
+    enable_remote_answer_generation: bool = Field(default=False)
     openai_api_key: str | None = Field(default=None, repr=False)
     openrouter_api_key: str | None = Field(default=None, repr=False)
     gemini_api_key: str | None = Field(default=None, repr=False)

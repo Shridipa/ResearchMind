@@ -4,12 +4,13 @@ from __future__ import annotations
 import re
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from app.auth.dependencies import get_current_user
 from app.core.config import settings
 from app.api.v1.enterprise_routes import DEMO_WORKSPACE_ID, SearchRequest, _answer_sentences, unified_search
 from app.services.remote_answer_service import remote_answer_service
+from app.services.demo_store import demo_store
 
 router = APIRouter()
 
@@ -216,4 +217,114 @@ async def research_answer(
         "workspace_id": workspace_id,
         "answer_model": answer_model,
         "generation_mode": answer_type,
+    }
+
+
+class DocumentComparisonRequest(BaseModel):
+    """Compare only the explicitly selected, completed workspace documents."""
+    query: str = Field(default="Compare the main arguments, evidence, methods, conclusions, and limitations.")
+    workspace_id: str | None = None
+    document_ids: list[str] = Field(min_length=2, max_length=8)
+    mode: str = "hybrid"
+
+
+@router.post("/compare", tags=["Research"])
+async def compare_documents(
+    body: DocumentComparisonRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    """Retrieve evidence independently per selected document, then compare it."""
+    query = body.query.strip() or "Compare the main arguments, evidence, methods, conclusions, and limitations."
+    workspace_id = body.workspace_id or current_user.get("workspace_id", DEMO_WORKSPACE_ID)
+    selected_ids = list(dict.fromkeys(str(item) for item in body.document_ids if item))
+    if len(selected_ids) < 2:
+        raise HTTPException(status_code=422, detail="Select at least two different documents.")
+    if len(selected_ids) > 8:
+        raise HTTPException(status_code=422, detail="Compare up to eight documents at a time.")
+
+    workspace_documents = demo_store.list_documents(workspace_id)
+    available = {
+        str(doc["id"]): doc for doc in workspace_documents
+        if doc.get("status") == "COMPLETED" and doc.get("chunks_indexed", 0) > 0
+    }
+    unknown = [doc_id for doc_id in selected_ids if doc_id not in available]
+    if unknown:
+        raise HTTPException(
+            status_code=422,
+            detail="Every selected source must be a completed, indexed document in this workspace.",
+        )
+
+    per_source = []
+    combined_passages = []
+    for document_id in selected_ids:
+        search_request = SearchRequest(
+            query=query,
+            workspace_id=workspace_id,
+            mode=body.mode,
+            filters={"document_ids": [document_id]},
+            limit=12,
+            offset=0,
+        )
+        result = await unified_search(search_request, current_user)
+        source_passages = result.get("results", [])
+        if source_passages:
+            per_source.append({
+                "document_id": document_id,
+                "title": available[document_id].get("title") or available[document_id].get("file_name") or "Document",
+                "passage_count": len(source_passages),
+            })
+            # Keep the remote synthesis context balanced across sources. The
+            # answer service accepts at most 18 excerpts; two per selected source
+            # guarantees representation for all eight allowed documents.
+            combined_passages.extend(source_passages[:2])
+
+    if len(per_source) < 2:
+        return {
+            "query": query,
+            "answer": "",
+            "answer_type": "insufficient_evidence",
+            "message": "Relevant evidence was found in fewer than two selected documents. Try a broader comparison question or select other indexed sources.",
+            "sources": per_source,
+            "evidence": [],
+            "passages": combined_passages,
+            "matched_document_count": len(per_source),
+            "workspace_id": workspace_id,
+        }
+
+    generated_answer, generation_message, answer_model = await remote_answer_service.generate(
+        (
+            "Compare the selected documents using the source excerpts only. "
+            "Organize the response under: Overview; Shared ideas and agreements; "
+            "Differences in emphasis, methods, scope, or conclusions; "
+            "Contradictions (only when the sources make genuinely opposing claims); "
+            "Unique contribution of each document; Evidence gaps. "
+            "For every comparison claim cite evidence from each relevant document. "
+            "Do not call differences contradictions unless the claims directly conflict. "
+            "Do not infer a method, result, dataset, or limitation that is not in the excerpts. "
+            "If evidence is insufficient for a category, say so.\n\nComparison question: " + query
+        ),
+        combined_passages,
+    )
+    evidence = _answer_sentences(query, combined_passages)
+    if generated_answer:
+        answer = generated_answer
+        answer_type = "generative"
+    else:
+        answer = (
+            "AI comparison synthesis is unavailable. The passages below are evidence retrieved "
+            "independently from each selected document; they are not a generated comparison."
+        )
+        answer_type = "extractive"
+
+    return {
+        "query": query,
+        "answer": answer,
+        "answer_type": answer_type,
+        "message": generation_message,
+        "answer_model": answer_model,
+        "sources": per_source,
+        "evidence": evidence,
+        "passages": combined_passages,
+        "matched_document_count": len(per_source),
+        "workspace_id": workspace_id,
     }

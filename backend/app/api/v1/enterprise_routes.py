@@ -443,6 +443,15 @@ async def unified_search(body: SearchRequest, current_user: dict = Depends(get_c
         doc["id"] for doc in documents
         if doc.get("status") == "COMPLETED" and doc.get("chunks_indexed", 0) > 0
     ]
+    # Optional source restriction used by the document-comparison workflow.
+    # Intersect with this workspace's completed documents; never allow a caller
+    # to retrieve chunks from another workspace by supplying arbitrary IDs.
+    requested_document_ids = body.filters.get("document_ids") if isinstance(body.filters, dict) else None
+    if requested_document_ids is not None:
+        if not isinstance(requested_document_ids, list):
+            raise HTTPException(status_code=422, detail="filters.document_ids must be a list.")
+        requested_ids = {str(item) for item in requested_document_ids if item}
+        searchable_ids = [doc_id for doc_id in searchable_ids if doc_id in requested_ids]
     if not searchable_ids:
         return {
             "query": query, "mode": body.mode, "results": [], "total": 0,

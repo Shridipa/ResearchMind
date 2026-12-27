@@ -607,6 +607,7 @@ async def answer_from_documents(body: AnswerRequest, current_user: dict = Depend
             "answer_type": "extractive",
             "message": "No relevant passages were found. Check that your PDF has finished indexing, then try a more specific question.",
             "evidence": [],
+            "passages": passages,
             "matched_document_count": 0,
             "workspace_id": search_response.get("workspace_id"),
         }
@@ -619,6 +620,7 @@ async def answer_from_documents(body: AnswerRequest, current_user: dict = Depend
             "answer_type": "extractive",
             "message": "Your question is too broad to identify supporting evidence. Add the specific topic, claim, or statement you want to investigate.",
             "evidence": [],
+            "passages": passages,
             "matched_document_count": search_response.get("matched_document_count", 0),
             "workspace_id": search_response.get("workspace_id"),
         }
@@ -638,6 +640,7 @@ async def answer_from_documents(body: AnswerRequest, current_user: dict = Depend
         "answer_type": "extractive",
         "message": "This answer is assembled from sentences in your uploaded documents. Each statement is linked to its source below; it is not an independently generated interpretation.",
         "evidence": evidence,
+        "passages": passages,
         "matched_document_count": search_response.get("matched_document_count", len(grouped)),
         "comparison_requested": search_response.get("comparison_requested", False),
         "comparison_ready": search_response.get("comparison_ready", False),

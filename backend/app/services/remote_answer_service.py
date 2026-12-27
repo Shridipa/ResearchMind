@@ -76,7 +76,8 @@ class RemoteAnswerService:
             answer = (response.choices[0].message.content or "").strip()
             if not answer:
                 return None, "The configured model returned an empty answer. Showing extracted evidence instead."
-            actual_model = getattr(response, "model", None) or model\n            return answer, f"Generated with {actual_model}; grounded in the retrieved excerpts."
+            actual_model = getattr(response, "model", None) or model
+            return answer, f"Generated with {actual_model}; grounded in the retrieved excerpts."
         except Exception as exc:
             logger.exception("ResearchMind remote answer generation failed")
             return None, f"Answer synthesis is temporarily unavailable ({type(exc).__name__}). Showing extracted evidence instead."

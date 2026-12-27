@@ -16,15 +16,15 @@ logger = logging.getLogger(__name__)
 
 
 class RemoteAnswerService:
-    async def generate(self, query: str, passages: list[dict[str, Any]]) -> tuple[str | None, str]:
+    async def generate(self, query: str, passages: list[dict[str, Any]]) -> tuple[str | None, str, str | None]:
         if not settings.enable_remote_answer_generation:
-            return None, "Remote answer generation is disabled. Using source-extractive mode."
+            return None, "Remote answer generation is disabled. Using source-extractive mode.", None
         if not settings.openrouter_api_key:
-            return None, "Remote answer generation is enabled but OPENROUTER_API_KEY is not configured."
+            return None, "Remote answer generation is enabled but OPENROUTER_API_KEY is not configured.", None
         model = settings.openrouter_model.strip()
         if model != "openrouter/free" and not model.endswith(":free"):
             logger.error("Refusing non-free OpenRouter model for ResearchMind answer generation: %s", model)
-            return None, "Configured answer model is not marked free. Refusing the request to prevent unexpected charges."
+            return None, "Configured answer model is not marked free. Refusing the request to prevent unexpected charges.", None
 
         try:
             from openai import AsyncOpenAI
@@ -75,12 +75,12 @@ class RemoteAnswerService:
             )
             answer = (response.choices[0].message.content or "").strip()
             if not answer:
-                return None, "The configured model returned an empty answer. Showing extracted evidence instead."
+                return None, "The configured model returned an empty answer. Showing extracted evidence instead.", None
             actual_model = getattr(response, "model", None) or model
-            return answer, f"Generated with {actual_model}; grounded in the retrieved excerpts."
+            return answer, f"Generated with {actual_model}; grounded in the retrieved excerpts.", actual_model
         except Exception as exc:
             logger.exception("ResearchMind remote answer generation failed")
-            return None, f"Answer synthesis is temporarily unavailable ({type(exc).__name__}). Showing extracted evidence instead."
+            return None, f"Answer synthesis is temporarily unavailable ({type(exc).__name__}). Showing extracted evidence instead.", None
 
 
 remote_answer_service = RemoteAnswerService()

@@ -1,42 +1,58 @@
 # ResearchMind model stack
 
-This file describes what the application actually runs, separately from future model recommendations.
+This document distinguishes active configuration from future recommendations.
 
-## Current retrieval models
+## Knowledge Explorer retrieval
 
-| Role | Current implementation | Notes |
-|---|---|---|
-| Text embeddings | `sentence-transformers/all-MiniLM-L6-v2` | Local Sentence Transformers model; 384-dimensional embeddings. |
-| Keyword retrieval | BM25 (`rank-bm25`) | Lexical ranking; not a neural model. |
-| Vector search | FAISS | Similarity index over local embeddings; not an ML model. |
-| Reranking | Cosine similarity using the same MiniLM embedding model | The configured CrossEncoder is currently disabled. |
-| Local paper summarisation | `sshleifer/distilbart-cnn-12-6`, fallback `google/pegasus-arxiv`, then `t5-small` | Used by the legacy local summarisation service, not by the Knowledge Explorer answer endpoint. |
+- Keyword retrieval: BM25.
+- Vector index: FAISS.
+- Text embeddings: configured by `EMBEDDING_MODEL`; the production status endpoint reports the actual configured value.
+- Current reranking: cosine similarity using the same embedding model. Cross-encoder reranking is not yet enabled.
 
-## Knowledge Explorer answer generation
+## Adaptive answer synthesis
 
-The Knowledge Explorer now calls `POST /api/v1/research/answer`.
+The Knowledge Explorer uses `POST /api/v1/research/answer`.
 
-- By default, answer generation remains local and extractive. It retrieves source passages and attaches page-level evidence.
-- A generative answer model is used only when the operator explicitly enables remote generation and supplies an OpenRouter API key.
-- The remote model ID must end in `:free`. The service rejects a non-free model ID to avoid accidentally using a paid model.
-- The configured default is `openrouter/free`, OpenRouter’s dynamic router for currently available free chat models. The actual underlying model can change between requests. Free endpoints are rate-limited and availability varies, so fallback to extractive evidence is intentional.
-- The `GET /api/v1/research/models` endpoint reports the active configuration without exposing secrets.
+- Broad document-analysis questions are expanded into focused retrieval facets (thesis, themes, supporting evidence, methods/data, findings/limitations). Results are deduplicated and ranked before answer synthesis.
+- The synthesis prompt adapts to books, research papers, reports, manuals, and notes. It does not force books to have datasets or experimental results.
+- Claims must cite retrieved source markers. Missing evidence, OCR damage, contradictions, and unsupported claims must be disclosed.
+- If remote generation is unavailable, the endpoint falls back to source-extractive evidence.
 
-### Explicit opt-in configuration
+## Remote provider configuration (opt-in)
 
-Set these environment variables on the backend only if you accept sending retrieved document excerpts to OpenRouter:
+Remote generation is disabled by default. Set `ENABLE_REMOTE_ANSWER_GENERATION=true` only when you accept sending retrieved excerpts to the chosen provider.
+
+### Groq (recommended starting option)
+
+Groq exposes an OpenAI-compatible chat completions endpoint. Use:
 
 ```env
 ENABLE_REMOTE_ANSWER_GENERATION=true
+ANSWER_PROVIDER=groq
+GROQ_API_KEY=your_groq_key
+GROQ_MODEL=openai/gpt-oss-120b
+```
+
+The service permits only `openai/gpt-oss-120b` and `openai/gpt-oss-20b` for this free-tier configuration. Groq's free plan currently documents rate limits of 10 requests/minute and 100 requests/day for these models; exact account limits can change and are visible in the Groq console. A free-tier limit returns an error and ResearchMind falls back to extracted evidence. Do not upgrade the Groq account to a paid plan if you require a hard no-cost setup.
+
+### OpenRouter alternative
+
+```env
+ENABLE_REMOTE_ANSWER_GENERATION=true
+ANSWER_PROVIDER=openrouter
 OPENROUTER_API_KEY=your_openrouter_key
 OPENROUTER_MODEL=openrouter/free
 ```
 
-The default for `ENABLE_REMOTE_ANSWER_GENERATION` is `false`. Do not enable remote generation for confidential or sensitive documents until the provider's data handling terms have been reviewed. Free access is subject to provider availability and rate limits.
+OpenRouter free variants are rate-limited (currently 20 requests/minute and 50/day on accounts below its purchased-credit threshold). The `:free` model suffix is required except for its `openrouter/free` router.
 
-## Recommended next retrieval upgrade (not yet active)
+### Privacy and security
 
-- `BAAI/bge-m3` for multilingual dense/sparse retrieval.
-- `BAAI/bge-reranker-v2-m3` for cross-encoder reranking.
+- Store provider keys only in Render backend environment variables. Never expose them in Vercel frontend variables or browser code.
+- Do not enable remote generation for confidential documents unless you have reviewed the provider's data handling terms.
+- The default remains disabled. No key is required for local retrieval or extractive evidence.
+- Never place a real API key in GitHub, source code, logs, or chat messages.
 
-These are recommendations, not the models currently deployed. Switching the embedding model changes the vector dimension and embedding space; it requires a full re-embedding/rebuild of the FAISS and BM25 indexes. Do not change the model name on an existing index without scheduling that migration.
+## Future retrieval upgrade (not active)
+
+`BAAI/bge-m3` and `BAAI/bge-reranker-v2-m3` are candidates for multilingual retrieval and reranking. Changing embeddings requires a full index rebuild; do not change the model on an existing FAISS index without re-embedding all chunks.

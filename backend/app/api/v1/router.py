@@ -4,6 +4,7 @@ import os
 from fastapi import APIRouter
 
 from app.api.v1.enterprise_routes import router as enterprise_router
+from app.api.v1.routes import research_answer
 
 logger = logging.getLogger(__name__)
 api_router = APIRouter()
@@ -24,8 +25,6 @@ if os.getenv("RESEARCHMIND_LITE_MODE", "false").lower() != "true":
         logger.warning("Legacy RAG routes disabled (ML dependencies unavailable): %s", exc)
 else:
     logger.info("Lite deployment: optional legacy ML routes are disabled")
-
-from app.api.v1.routes import research_answer
 
 api_router.include_router(enterprise_router, tags=["Enterprise"])
 api_router.include_router(research_answer.router, prefix="/research", tags=["Research"])

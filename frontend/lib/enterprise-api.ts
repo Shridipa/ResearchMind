@@ -104,6 +104,41 @@ export async function search(token: string, query: string, workspaceId: string, 
   )
 }
 
+export type AnswerEvidence = {
+  sentence: string
+  document_id?: string
+  title: string
+  page?: number
+  snippet?: string
+  score?: number
+  matched_terms?: string[]
+}
+
+export type DocumentAnswer = {
+  query: string
+  answer: string
+  answer_type: 'extractive' | string
+  message: string
+  evidence: AnswerEvidence[]
+  passages: SearchResult[]
+  matched_document_count: number
+  comparison_requested?: boolean
+  comparison_ready?: boolean
+}
+
+export async function answerFromDocuments(
+  token: string,
+  query: string,
+  workspaceId: string,
+  mode: 'hybrid' | 'semantic' | 'bm25' = 'hybrid',
+) {
+  return apiFetch<DocumentAnswer>(
+    '/answer',
+    { method: 'POST', body: JSON.stringify({ query, workspace_id: workspaceId, mode, limit: 30 }) },
+    token,
+  )
+}
+
 export async function startResearch(token: string, query: string, workspaceId: string) {
   return apiFetch<{ job_id: string; status: string }>(
     '/research/start',

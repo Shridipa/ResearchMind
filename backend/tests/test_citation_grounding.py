@@ -1,5 +1,9 @@
 from app.api.v1.routes.research_answer import _citation_source_map
-from app.services.remote_answer_service import validate_source_markers, select_synthesis_passages
+from app.services.remote_answer_service import (
+    validate_source_markers,
+    select_synthesis_passages,
+    validate_verified_payload,
+)
 
 
 def test_invalid_source_markers_are_removed_and_valid_ones_preserved():
@@ -94,3 +98,38 @@ def test_synthesis_selection_uses_query_terms_when_no_document_title_is_named():
     )
 
     assert selected[0]["document_id"] == "manual"
+
+
+
+def test_verified_payload_keeps_only_traceable_claims():
+    raw = (
+        '{"status":"partially_verified",'
+        '"verified_answer":"The role uses evals built from real conversations [S1].",'
+        '"unsupported_claims":["The role reports a measured accuracy improvement."]}'
+    )
+
+    answer, unsupported, status = validate_verified_payload(raw, {1, 2})
+
+    assert answer == "The role uses evals built from real conversations [S1]."
+    assert unsupported == ["The role reports a measured accuracy improvement."]
+    assert status == "partially_verified"
+
+
+def test_verified_payload_rejects_fabricated_citations():
+    raw = (
+        '{"status":"verified",'
+        '"verified_answer":"The system achieved 99% accuracy [S9].",'
+        '"unsupported_claims":[]}'
+    )
+
+    answer, unsupported, status = validate_verified_payload(raw, {1, 2})
+
+    assert answer is None
+    assert unsupported == []
+    assert status == "invalid_citations"
+
+
+def test_verified_payload_fails_closed_on_malformed_or_rejected_output():
+    assert validate_verified_payload("not json", {1}) == (None, [], "invalid_json")
+    raw = '{"status":"rejected","verified_answer":"","unsupported_claims":[]}'
+    assert validate_verified_payload(raw, {1}) == (None, [], "rejected")

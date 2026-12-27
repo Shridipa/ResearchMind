@@ -19,7 +19,7 @@ The Knowledge Explorer now calls `POST /api/v1/research/answer`.
 - By default, answer generation remains local and extractive. It retrieves source passages and attaches page-level evidence.
 - A generative answer model is used only when the operator explicitly enables remote generation and supplies an OpenRouter API key.
 - The remote model ID must end in `:free`. The service rejects a non-free model ID to avoid accidentally using a paid model.
-- The configured default is `deepseek/deepseek-v4-flash:free`. Free endpoints can be rate-limited or withdrawn, so fallback to extractive evidence is intentional.
+- The configured default is `openrouter/free`, OpenRouter’s dynamic router for currently available free chat models. The actual underlying model can change between requests. Free endpoints are rate-limited and availability varies, so fallback to extractive evidence is intentional.
 - The `GET /api/v1/research/models` endpoint reports the active configuration without exposing secrets.
 
 ### Explicit opt-in configuration
@@ -29,7 +29,7 @@ Set these environment variables on the backend only if you accept sending retrie
 ```env
 ENABLE_REMOTE_ANSWER_GENERATION=true
 OPENROUTER_API_KEY=your_openrouter_key
-OPENROUTER_MODEL=deepseek/deepseek-v4-flash:free
+OPENROUTER_MODEL=openrouter/free
 ```
 
 The default for `ENABLE_REMOTE_ANSWER_GENERATION` is `false`. Do not enable remote generation for confidential or sensitive documents until the provider's data handling terms have been reviewed. Free access is subject to provider availability and rate limits.

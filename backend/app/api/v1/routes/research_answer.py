@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from app.auth.dependencies import get_current_user
 from app.core.config import settings

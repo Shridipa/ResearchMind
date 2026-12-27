@@ -1,10 +1,8 @@
 """Research answer endpoints for the Knowledge Explorer."""
 from __future__ import annotations
 
-from typing import Any
-
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from app.auth.dependencies import get_current_user
 from app.core.config import settings

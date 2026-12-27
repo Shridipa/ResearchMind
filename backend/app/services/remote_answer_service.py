@@ -6,6 +6,7 @@ retrieved excerpts are sent when the operator enables the feature.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 from app.core.config import settings
@@ -16,6 +17,61 @@ GROQ_FREE_TIER_MODELS = {
     "openai/gpt-oss-120b",
     "openai/gpt-oss-20b",
 }
+
+
+_SYNTHESIS_STOP_WORDS = {
+    "what", "which", "where", "when", "who", "why", "how", "does", "do",
+    "did", "the", "a", "an", "is", "are", "was", "were", "be", "been",
+    "this", "that", "these", "those", "it", "its", "in", "on", "at", "to",
+    "of", "for", "from", "with", "about", "and", "or", "as", "by", "main",
+    "key", "give", "provide", "summarise", "summarize", "explain", "describe",
+    "discuss", "contributions", "methods", "methodology", "datasets", "data",
+    "results", "limitations", "findings", "document", "uploaded", "file",
+}
+
+
+def select_synthesis_passages(
+    query: str, passages: list[dict[str, Any]], limit: int = 18
+) -> list[dict[str, Any]]:
+    """Choose query-relevant excerpts before the model context is truncated.
+
+    A named document in the question receives a strong title-match boost, so
+    passages from an unrelated, highly ranked book cannot crowd it out.
+    Within that document, passage text overlap determines the order. If no
+    title is named, selection falls back to query-term overlap plus retrieval
+    score. The original passage objects and citation metadata are preserved.
+    """
+    if len(passages) <= limit:
+        return list(passages)
+
+    def terms(value: str) -> set[str]:
+        return {
+            token.lower() for token in re.findall(r"[a-zA-Z0-9]+", value)
+            if len(token) >= 2 and token.lower() not in _SYNTHESIS_STOP_WORDS
+        }
+
+    query_terms = terms(query)
+    if not query_terms:
+        return list(passages[:limit])
+
+    scored = []
+    for index, passage in enumerate(passages):
+        title = str(
+            passage.get("title") or passage.get("file_name") or "Uploaded document"
+        )
+        title_terms = terms(title)
+        snippet_terms = terms(str(passage.get("snippet") or ""))
+        title_overlap = len(query_terms & title_terms)
+        title_coverage = title_overlap / max(len(title_terms), 1)
+        text_overlap = len(query_terms & snippet_terms)
+        text_coverage = text_overlap / max(len(query_terms), 1)
+        title_boost = 12.0 * title_coverage if title_overlap and title_coverage >= 0.5 else 0.0
+        retrieval_score = min(max(float(passage.get("score") or 0.0), 0.0), 1.0)
+        relevance = title_boost + 3.0 * text_coverage + 0.15 * retrieval_score
+        scored.append((relevance, -index, passage))
+
+    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return [item[2] for item in scored[:limit]]
 
 
 def validate_source_markers(answer: str, valid_source_ids: set[int]) -> tuple[str, bool, bool]:

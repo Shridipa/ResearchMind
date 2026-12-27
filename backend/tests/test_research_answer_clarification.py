@@ -1,4 +1,7 @@
-from app.api.v1.routes.research_answer import _is_generic_prompt
+from app.api.v1.routes.research_answer import (
+    _build_retrieval_queries,
+    _is_generic_prompt,
+)
 
 
 def test_exact_suggestion_prompt_requires_clarification():
@@ -19,3 +22,18 @@ def test_specific_question_with_this_topic_reference_is_not_generic():
 
 def test_empty_or_specific_query_is_not_classified_as_generic():
     assert not _is_generic_prompt("What is the efficient market hypothesis?")
+
+
+def test_broad_book_analysis_expands_into_retrieval_facets():
+    queries = _build_retrieval_queries(
+        "What are the main contributions, methods, results and limitations in my book?"
+    )
+    assert len(queries) == 6
+    assert any("central thesis" in query for query in queries)
+    assert any("limitations" in query for query in queries)
+
+
+def test_focused_question_keeps_single_retrieval_query():
+    assert _build_retrieval_queries("What is investor psychology?") == [
+        "What is investor psychology?"
+    ]

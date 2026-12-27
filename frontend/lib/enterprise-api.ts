@@ -142,6 +142,25 @@ export async function answerFromDocuments(
   )
 }
 
+export type ResearchModelStatus = {
+  embedding_model: string
+  keyword_retrieval: string
+  vector_index: string
+  reranker: string
+  cross_encoder_enabled: boolean
+  answer_generation: string
+  answer_model?: string | null
+  remote_generation_enabled: boolean
+  remote_generation_requires_opt_in: boolean
+  remote_generation_free_model_only: boolean
+  local_summarization_models: string[]
+  note: string
+}
+
+export async function getResearchModelStatus(token: string) {
+  return apiFetch<ResearchModelStatus>('/research/models', {}, token)
+}
+
 export async function startResearch(token: string, query: string, workspaceId: string) {
   return apiFetch<{ job_id: string; status: string }>(
     '/research/start',

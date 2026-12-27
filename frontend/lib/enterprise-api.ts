@@ -114,6 +114,13 @@ export type AnswerEvidence = {
   matched_terms?: string[]
 }
 
+export type CitationSource = {
+  marker: string
+  document_id?: string | null
+  title: string
+  page?: number | null
+}
+
 export type DocumentAnswer = {
   query: string
   answer: string
@@ -123,6 +130,7 @@ export type DocumentAnswer = {
   message: string
   needs_clarification?: boolean
   evidence: AnswerEvidence[]
+  citation_sources?: CitationSource[]
   passages: SearchResult[]
   matched_document_count: number
   comparison_requested?: boolean
@@ -220,6 +228,7 @@ export type DocumentComparison = {
   answer_model?: string | null
   sources: Array<{ document_id: string; title: string; passage_count: number }>
   evidence: AnswerEvidence[]
+  citation_sources?: CitationSource[]
   passages: SearchResult[]
   matched_document_count: number
 }

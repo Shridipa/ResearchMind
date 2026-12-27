@@ -249,6 +249,18 @@ export default function SearchPage() {
               ))}
             </div>
             {comparison.answer ? <AnswerMarkdown content={comparison.answer} /> : <p className="text-xs text-amber-100/80">{comparison.message}</p>}
+            {comparison.citation_sources && comparison.citation_sources.length > 0 && (
+              <div className="rounded-lg border border-emerald-300/10 bg-black/10 p-3">
+                <p className="text-xs font-semibold text-white/70">Citation key</p>
+                <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                  {comparison.citation_sources.map(source => (
+                    <p key={source.marker} className="text-[11px] leading-5 text-white/55">
+                      <span className="font-semibold text-emerald-200">{source.marker}</span> {source.title}{source.page ? ` · Page ${source.page}` : ''}
+                    </p>
+                  ))}
+                </div>
+              </div>
+            )}
             {comparison.passages.length > 0 && (
               <div className="space-y-2">
                 <p className="text-xs font-semibold text-white/70">Source evidence retrieved independently</p>
@@ -309,6 +321,18 @@ export default function SearchPage() {
             <AnswerMarkdown content={documentAnswer.answer} />
           ) : (
             <p className="text-sm leading-6 text-amber-100/80">{documentAnswer.message}</p>
+          )}
+          {documentAnswer.citation_sources && documentAnswer.citation_sources.length > 0 && (
+            <div className="rounded-lg border border-emerald-300/10 bg-black/10 p-3">
+              <p className="text-xs font-semibold text-white/70">Citation key</p>
+              <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                {documentAnswer.citation_sources.map(source => (
+                  <p key={source.marker} className="text-[11px] leading-5 text-white/55">
+                    <span className="font-semibold text-emerald-200">{source.marker}</span> {source.title}{source.page ? ` · Page ${source.page}` : ''}
+                  </p>
+                ))}
+              </div>
+            </div>
           )}
           {documentAnswer.evidence?.length > 0 && (
             <div className="border-t border-white/10 pt-3 space-y-3">

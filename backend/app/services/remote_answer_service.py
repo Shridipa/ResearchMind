@@ -18,6 +18,22 @@ GROQ_FREE_TIER_MODELS = {
 }
 
 
+def validate_source_markers(answer: str, valid_source_ids: set[int]) -> tuple[str, bool, bool]:
+    """Remove fabricated source markers and report whether valid citations remain."""
+    import re
+
+    marker_pattern = re.compile(r"\[S(\d+)\]")
+    cited_ids = {int(value) for value in marker_pattern.findall(answer)}
+    invalid_ids = cited_ids - valid_source_ids
+    if invalid_ids:
+        answer = marker_pattern.sub(
+            lambda match: match.group(0) if int(match.group(1)) in valid_source_ids else "",
+            answer,
+        )
+    has_valid_citation = bool(cited_ids & valid_source_ids)
+    return answer, has_valid_citation, bool(invalid_ids)
+
+
 class RemoteAnswerService:
     def _provider_config(self) -> tuple[str, str, str] | None:
         provider = settings.answer_provider.strip().lower()
@@ -70,12 +86,14 @@ class RemoteAnswerService:
                 max_retries=1,
             )
             source_blocks = []
+            source_map: dict[int, str] = {}
             for index, passage in enumerate(passages[:18], start=1):
                 title = passage.get("title") or passage.get("file_name") or "Uploaded document"
                 page = passage.get("page")
                 citation = f"{title}, page {page}" if page else title
-                excerpt = (passage.get("snippet") or "")[:1400]
-                if excerpt.strip():
+                excerpt = (passage.get("snippet") or "").strip()[:1400]
+                if excerpt:
+                    source_map[index] = citation
                     source_blocks.append(f"[S{index}] {citation}\n{excerpt}")
 
             if not source_blocks:
@@ -134,8 +152,27 @@ ANSWER FORMAT
             answer = (response.choices[0].message.content or "").strip()
             if not answer:
                 return None, "The configured model returned an empty answer. Showing evidence instead.", None
+
+            # Reject untraceable synthesis and strip any invented source labels.
+            answer, has_valid_citation, invalid_markers = validate_source_markers(
+                answer, set(source_map)
+            )
+            if not has_valid_citation:
+                return (
+                    None,
+                    "The model returned no verifiable source citations. Showing retrieved evidence instead.",
+                    None,
+                )
+
             actual_model = getattr(response, "model", None) or model
-            return answer, f"Generated with {actual_model}; grounded in retrieved document excerpts.", actual_model
+            citation_note = ""
+            if invalid_markers:
+                citation_note = " Invalid source markers were removed before display."
+            return (
+                answer,
+                f"Generated with {actual_model}; grounded in retrieved document excerpts.{citation_note}",
+                actual_model,
+            )
         except Exception as exc:
             logger.exception("ResearchMind remote answer generation failed")
             return None, (

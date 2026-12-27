@@ -35,13 +35,13 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = Field(default=None, repr=False)
     gemini_model: str = Field(default="gemini-1.5-flash")
     openrouter_base_url: str = Field(default="https://openrouter.ai/api/v1")
-    openrouter_model: str = Field(default="deepseek/deepseek-v4-flash:free")
+    openrouter_model: str = Field(default="openrouter/free")
     openrouter_fallback_models: str = Field(
-        default="deepseek/deepseek-v4-flash:free,google/gemini-2.0-flash-exp:free,qwen/qwen-2.5-72b-instruct:free,openrouter/free",
+        default="openrouter/free",
         repr=False,
     )
     openai_default_model: str = "gpt-4o-mini"
-    default_llm_model: str = "deepseek/deepseek-v4-flash:free"
+    default_llm_model: str = "openrouter/free"
     
     # AWS Bedrock settings
     aws_access_key_id: str | None = Field(default=None)

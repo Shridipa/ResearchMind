@@ -27,4 +27,5 @@ else:
     logger.info("Lite deployment: optional legacy ML routes are disabled")
 
 api_router.include_router(enterprise_router, tags=["Enterprise"])
-api_router.include_router(research_answer.router, prefix="/research", tags=["Research"])\napi_router.include_router(research_discovery.router, prefix="/research", tags=["Research"])
+api_router.include_router(research_answer.router, prefix="/research", tags=["Research"])
+api_router.include_router(research_discovery.router, prefix="/research", tags=["Research"])

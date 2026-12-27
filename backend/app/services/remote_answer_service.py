@@ -22,7 +22,7 @@ class RemoteAnswerService:
         if not settings.openrouter_api_key:
             return None, "Remote answer generation is enabled but OPENROUTER_API_KEY is not configured."
         model = settings.openrouter_model.strip()
-        if not model.endswith(":free"):
+        if model != "openrouter/free" and not model.endswith(":free"):
             logger.error("Refusing non-free OpenRouter model for ResearchMind answer generation: %s", model)
             return None, "Configured answer model is not marked free. Refusing the request to prevent unexpected charges."
 
@@ -76,7 +76,7 @@ class RemoteAnswerService:
             answer = (response.choices[0].message.content or "").strip()
             if not answer:
                 return None, "The configured model returned an empty answer. Showing extracted evidence instead."
-            return answer, f"Generated with {model}; grounded in the retrieved excerpts."
+            actual_model = getattr(response, "model", None) or model\n            return answer, f"Generated with {actual_model}; grounded in the retrieved excerpts."
         except Exception as exc:
             logger.exception("ResearchMind remote answer generation failed")
             return None, f"Answer synthesis is temporarily unavailable ({type(exc).__name__}). Showing extracted evidence instead."

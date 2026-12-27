@@ -152,6 +152,8 @@ export async function answerFromDocuments(
 
 export type ResearchModelStatus = {
   embedding_model: string
+  embedding_backend: string
+  retrieval_fusion: string
   keyword_retrieval: string
   vector_index: string
   reranker: string

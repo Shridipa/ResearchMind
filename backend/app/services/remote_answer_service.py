@@ -18,6 +18,22 @@ GROQ_FREE_TIER_MODELS = {
 }
 
 
+def validate_source_markers(answer: str, valid_source_ids: set[int]) -> tuple[str, bool, bool]:
+    """Remove fabricated source markers and report whether valid citations remain."""
+    import re
+
+    marker_pattern = re.compile(r"\[S(\d+)\]")
+    cited_ids = {int(value) for value in marker_pattern.findall(answer)}
+    invalid_ids = cited_ids - valid_source_ids
+    if invalid_ids:
+        answer = marker_pattern.sub(
+            lambda match: match.group(0) if int(match.group(1)) in valid_source_ids else "",
+            answer,
+        )
+    has_valid_citation = bool(cited_ids & valid_source_ids)
+    return answer, has_valid_citation, bool(invalid_ids)
+
+
 class RemoteAnswerService:
     def _provider_config(self) -> tuple[str, str, str] | None:
         provider = settings.answer_provider.strip().lower()
@@ -137,21 +153,11 @@ ANSWER FORMAT
             if not answer:
                 return None, "The configured model returned an empty answer. Showing evidence instead.", None
 
-            # Do not let the model introduce source labels that were not supplied
-            # to it. If it fails to cite any supplied excerpt, prefer the
-            # deterministic extractive response over an untraceable synthesis.
-            import re
-
-            marker_pattern = re.compile(r"\[S(\d+)\]")
-            cited_ids = {int(value) for value in marker_pattern.findall(answer)}
-            valid_ids = set(source_map)
-            invalid_ids = cited_ids - valid_ids
-            if invalid_ids:
-                answer = marker_pattern.sub(
-                    lambda match: match.group(0) if int(match.group(1)) in valid_ids else "",
-                    answer,
-                )
-            if not (cited_ids & valid_ids):
+            # Reject untraceable synthesis and strip any invented source labels.
+            answer, has_valid_citation, invalid_markers = validate_source_markers(
+                answer, set(source_map)
+            )
+            if not has_valid_citation:
                 return (
                     None,
                     "The model returned no verifiable source citations. Showing retrieved evidence instead.",
@@ -160,7 +166,7 @@ ANSWER FORMAT
 
             actual_model = getattr(response, "model", None) or model
             citation_note = ""
-            if invalid_ids:
+            if invalid_markers:
                 citation_note = " Invalid source markers were removed before display."
             return (
                 answer,

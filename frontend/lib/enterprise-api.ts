@@ -210,3 +210,38 @@ export type SearchResult = {
   snippet?: string
   page?: number
 }
+
+
+export type DocumentComparison = {
+  query: string
+  answer: string
+  answer_type: 'generative' | 'extractive' | 'insufficient_evidence' | string
+  message: string
+  answer_model?: string | null
+  sources: Array<{ document_id: string; title: string; passage_count: number }>
+  evidence: AnswerEvidence[]
+  passages: SearchResult[]
+  matched_document_count: number
+}
+
+export async function compareDocuments(
+  token: string,
+  query: string,
+  workspaceId: string,
+  documentIds: string[],
+  mode: 'hybrid' | 'semantic' | 'bm25' = 'hybrid',
+) {
+  return apiFetch<DocumentComparison>(
+    '/research/compare',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        query,
+        workspace_id: workspaceId,
+        document_ids: documentIds,
+        mode,
+      }),
+    },
+    token,
+  )
+}

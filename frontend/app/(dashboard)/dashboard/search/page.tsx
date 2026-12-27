@@ -164,7 +164,7 @@ export default function SearchPage() {
         </motion.div>
       )}
 
-      {results && results.length === 0 && !searching && <div className="card text-sm text-white/55">No relevant passages were found in your completed uploads. Try different wording or check that the document has finished processing.</div>}
+      {results && results.length === 0 && !searching && !documentAnswer?.needs_clarification && <div className="card text-sm text-white/55">No relevant passages were found in your completed uploads. Try a more specific question or check that the document has finished processing.</div>}
 
       {/* Evidence-led answer */}
       {documentAnswer && !searching && (
@@ -189,7 +189,7 @@ export default function SearchPage() {
           ) : (
             <p className="text-sm leading-6 text-amber-100/80">{documentAnswer.message}</p>
           )}
-          <p className="text-xs leading-5 text-white/40">{documentAnswer.message}</p>
+          {!documentAnswer.answer && documentAnswer.message && <p className="text-sm leading-6 text-amber-100/80">{documentAnswer.message}</p>}
           {documentAnswer.evidence?.length > 0 && (
             <div className="border-t border-white/10 pt-3 space-y-3">
               <p className="text-xs font-semibold text-white/70">Evidence and source references</p>

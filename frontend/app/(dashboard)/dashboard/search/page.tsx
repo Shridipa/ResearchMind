@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { Search, FileText, Sliders, Clock } from 'lucide-react'
+import AnswerMarkdown from '@/components/search/AnswerMarkdown'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAppStore, DEMO_WORKSPACE_ID } from '@/store/appStore'
 import { answerFromDocuments, getResearchModelStatus, type DocumentAnswer, type ResearchModelStatus, type SearchResult } from '@/lib/enterprise-api'
@@ -206,11 +207,7 @@ export default function SearchPage() {
             <span className="text-[10px] rounded-full border border-emerald-300/20 px-2 py-1 text-emerald-200">{documentAnswer.answer_type === 'generative' ? `AI synthesis · ${documentAnswer.answer_model ?? 'configured model'}` : documentAnswer.answer_type === 'no_evidence' ? 'No supporting evidence' : documentAnswer.answer_type === 'clarification' ? 'Needs a topic' : 'Extractive evidence · no LLM'}</span>
           </div>
           {documentAnswer.answer ? (
-            <div className="space-y-3">
-              {documentAnswer.answer.split(/\n\n/).map((paragraph, index) => (
-                <p key={index} className="text-sm leading-7 text-white/80">{paragraph}</p>
-              ))}
-            </div>
+            <AnswerMarkdown content={documentAnswer.answer} />
           ) : (
             <p className="text-sm leading-6 text-amber-100/80">{documentAnswer.message}</p>
           )}

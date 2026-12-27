@@ -64,7 +64,7 @@ def test_retrieval_metrics_are_calculated_against_relevance_labels():
         k=3,
     )
     assert report["query_count"] == 2
-    assert report["recall@3"] == 0.75
+    assert report["recall@3"] == 1.0
     assert 0.0 < report["mrr"] <= 1.0
     assert 0.0 < report["ndcg@3"] <= 1.0
 

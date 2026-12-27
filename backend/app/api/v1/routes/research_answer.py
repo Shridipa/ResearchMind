@@ -273,7 +273,10 @@ async def compare_documents(
                 "title": available[document_id].get("title") or available[document_id].get("file_name") or "Document",
                 "passage_count": len(source_passages),
             })
-            combined_passages.extend(source_passages)
+            # Keep the remote synthesis context balanced across sources. The
+            # answer service accepts at most 18 excerpts; two per selected source
+            # guarantees representation for all eight allowed documents.
+            combined_passages.extend(source_passages[:2])
 
     if len(per_source) < 2:
         return {

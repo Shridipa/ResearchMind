@@ -142,7 +142,7 @@ export default function SearchPage() {
       <section className="card">
         <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">Try asking</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          {['Explain this concept in simple terms.', 'Where is this topic discussed?', 'Compare how different documents explain this idea.', 'What evidence supports this statement?', 'Summarise the key points about this topic.', 'Find examples, definitions, or important facts about this subject.'].map(prompt => (
+          {['Summarise the main argument of my uploaded book.', 'Explain the key concepts covered in my documents.', 'Compare the methodologies used in my uploaded papers.', 'Which findings are supported by multiple sources?', 'What limitations do the authors identify?', 'What evidence in my documents challenges this conclusion?'].map(prompt => (
             <button key={prompt} onClick={() => setQuery(prompt)} className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-white/60 transition hover:border-emerald-400/30 hover:text-white">{prompt}</button>
           ))}
         </div>
@@ -178,7 +178,7 @@ export default function SearchPage() {
               <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">Answer from your documents</p>
               <h2 className="text-base font-semibold text-white mt-1">Evidence-led response</h2>
             </div>
-            <span className="text-[10px] rounded-full border border-emerald-300/20 px-2 py-1 text-emerald-200">Source-grounded</span>
+            <span className="text-[10px] rounded-full border border-emerald-300/20 px-2 py-1 text-emerald-200">{documentAnswer.answer_type === 'generative' ? `AI synthesis · ${documentAnswer.answer_model ?? 'configured model'}` : documentAnswer.answer_type === 'no_evidence' ? 'No supporting evidence' : documentAnswer.answer_type === 'clarification' ? 'Needs a topic' : 'Extractive evidence · no LLM'}</span>
           </div>
           {documentAnswer.answer ? (
             <div className="space-y-3">

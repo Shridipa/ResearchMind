@@ -189,7 +189,6 @@ export default function SearchPage() {
           ) : (
             <p className="text-sm leading-6 text-amber-100/80">{documentAnswer.message}</p>
           )}
-          {!documentAnswer.answer && documentAnswer.message && <p className="text-sm leading-6 text-amber-100/80">{documentAnswer.message}</p>}
           {documentAnswer.evidence?.length > 0 && (
             <div className="border-t border-white/10 pt-3 space-y-3">
               <p className="text-xs font-semibold text-white/70">Evidence and source references</p>
@@ -213,7 +212,7 @@ export default function SearchPage() {
             ))}
           </div>
         )}
-        {results && !searching && (
+        {results && !searching && !documentAnswer?.needs_clarification && (
           <motion.div className="space-y-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
             <div className="flex items-center justify-between">
               <p className="text-xs text-white/40">{results.length} retrieved passages for {'\u201C'}<span className="text-white/70">{query}</span>{'\u201D'} &middot; {mode} search</p>

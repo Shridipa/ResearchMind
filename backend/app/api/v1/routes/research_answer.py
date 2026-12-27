@@ -44,7 +44,7 @@ def _is_generic_prompt(query: str) -> bool:
 async def research_model_status(current_user: dict = Depends(get_current_user)):
     """Expose the actual active model configuration without revealing credentials."""
     remote_enabled = bool(settings.enable_remote_answer_generation and settings.openrouter_api_key)
-    configured_model_is_free = settings.openrouter_model.strip().endswith(":free")
+    configured_model = settings.openrouter_model.strip()\n    configured_model_is_free = configured_model == "openrouter/free" or configured_model.endswith(":free")
     return {
         "embedding_model": settings.embedding_model,
         "keyword_retrieval": "BM25",

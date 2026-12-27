@@ -103,18 +103,22 @@ For RESEARCH PAPERS: cover problem, contributions, methods, datasets, evaluation
 For REPORTS/MANUALS/NOTES: use their natural structure, such as objectives, procedures, findings, recommendations, definitions, or requirements.
 
 ANSWER FORMAT
-- Start with a concise direct answer to the user's question.
-- Use clear descriptive headings and concise paragraphs or bullets.
-- For broad analysis requests, provide a useful structured overview rather than a list of quotations.
-- Explain why the evidence matters; do not simply copy source sentences.
-- Include a short "Evidence gaps" or "What the source does not establish" section when appropriate.
-- Finish with a compact "Sources used" list mapping source markers to document titles and pages.
-- If the retrieved evidence is too weak to answer, say what is missing instead of guessing.
+- Start with a direct answer in 2–4 sentences.
+- Use readable Markdown headings, short paragraphs, and bullets where helpful.
+- Do not create Markdown tables unless the user explicitly asks for a table. Tables are often hard to read in long-form book analysis.
+- Match the source's actual genre and structure. For a narrative or business book, explain its argument, themes, examples, and tensions; do not force sections named methods, datasets, results, or limitations unless the text genuinely contains them or the user asks.
+- If the user asks for paper-style categories about a non-paper, explain briefly which categories do not apply and why.
+- Explain what each example demonstrates; do not merely list quotations or turn isolated anecdotes into universal claims.
+- Distinguish the author's stated position from an example, a character's view, or an interpretation.
+- Keep the main answer focused (normally 500–800 words for a broad question; shorter for a focused question).
+- Include a concise "Evidence gaps" section when retrieval is incomplete or the source does not establish a claim.
+- Finish with a short "Sources used" list mapping source markers to the supplied document title and page.
+- Never repeat the same evidence in several sections. If the retrieved excerpts are too weak, say what is missing rather than guessing.
 """
             response = await client.chat.completions.create(
                 model=model,
                 temperature=0.15,
-                max_tokens=1800,
+                max_tokens=2800,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {

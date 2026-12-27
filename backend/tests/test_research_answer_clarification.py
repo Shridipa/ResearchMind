@@ -24,13 +24,14 @@ def test_empty_or_specific_query_is_not_classified_as_generic():
     assert not _is_generic_prompt("What is the efficient market hypothesis?")
 
 
-def test_broad_book_analysis_expands_into_retrieval_facets():
+def test_broad_book_analysis_uses_document_neutral_retrieval_facets():
     queries = _build_retrieval_queries(
-        "What are the main contributions, methods, results and limitations in my book?"
+        "What are the main contributions, methods, datasets, results and limitations in my book?"
     )
-    assert len(queries) == 6
-    assert any("central thesis" in query for query in queries)
-    assert any("limitations" in query for query in queries)
+    assert len(queries) == 5
+    assert any("central argument" in query for query in queries)
+    assert any("recurring ideas" in query for query in queries)
+    assert not any("datasets experiments" in query for query in queries)
 
 
 def test_focused_question_keeps_single_retrieval_query():

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Search, FileText, Sliders, Clock } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAppStore, DEMO_WORKSPACE_ID } from '@/store/appStore'
-import { search as apiSearch, type SearchResult } from '@/lib/enterprise-api'
+import { answerFromDocuments, type DocumentAnswer, type SearchResult } from '@/lib/enterprise-api'
 
 const recentSearches = ['transformer attention mechanisms', 'AI adoption trends', 'market analysis']
 
@@ -49,6 +49,7 @@ export default function SearchPage() {
   const [mode, setMode] = useState<'hybrid' | 'semantic' | 'keyword'>('hybrid')
   const [searching, setSearching] = useState(false)
   const [results, setResults] = useState<(SearchResult & { snippet?: string })[] | null>(null)
+  const [documentAnswer, setDocumentAnswer] = useState<DocumentAnswer | null>(null)
   const matchedSourceCount = results
     ? new Set(results.map(result => result.document_id ?? result.file_name)).size
     : 0
@@ -61,8 +62,8 @@ export default function SearchPage() {
     if (!accessToken) return
     let active = true
     setSearching(true)
-    apiSearch(accessToken, initial, wsId, 'hybrid')
-      .then(res => { if (active) setResults(res.results) })
+    answerFromDocuments(accessToken, initial, wsId, 'hybrid')
+      .then(res => { if (active) { setDocumentAnswer(res); setResults(res.passages ?? []) } })
       .catch(() => { if (active) addNotification({ type: 'error', title: 'Search Failed', message: 'Could not retrieve evidence for this research question.' }) })
       .finally(() => { if (active) setSearching(false) })
     return () => { active = false }
@@ -72,10 +73,12 @@ export default function SearchPage() {
     if (!query.trim() || !accessToken) return
     setSearching(true)
     try {
-      const res = await apiSearch(accessToken, query, wsId, mode === 'keyword' ? 'bm25' : mode)
-      setResults(res.results)
+      const res = await answerFromDocuments(accessToken, query, wsId, mode === 'keyword' ? 'bm25' : mode)
+      setDocumentAnswer(res)
+      setResults(res.passages ?? [])
     } catch {
-      addNotification({ type: 'error', title: 'Search Failed', message: 'Could not reach search API.' })
+      setDocumentAnswer(null)
+      addNotification({ type: 'error', title: 'Search Failed', message: 'Could not retrieve an answer from your documents.' })
     } finally {
       setSearching(false)
     }
@@ -163,7 +166,45 @@ export default function SearchPage() {
 
       {results && results.length === 0 && !searching && <div className="card text-sm text-white/55">No relevant passages were found in your completed uploads. Try different wording or check that the document has finished processing.</div>}
 
-      {/* Results */}
+      {/* Evidence-led answer */}
+      {documentAnswer && !searching && (
+        <motion.section
+          className="card border border-emerald-400/20 bg-emerald-400/[0.04] space-y-4"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">Answer from your documents</p>
+              <h2 className="text-base font-semibold text-white mt-1">Evidence-led response</h2>
+            </div>
+            <span className="text-[10px] rounded-full border border-emerald-300/20 px-2 py-1 text-emerald-200">Source-grounded</span>
+          </div>
+          {documentAnswer.answer ? (
+            <div className="space-y-3">
+              {documentAnswer.answer.split(/\\n\\n/).map((paragraph, index) => (
+                <p key={index} className="text-sm leading-7 text-white/80">{paragraph}</p>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm leading-6 text-amber-100/80">{documentAnswer.message}</p>
+          )}
+          <p className="text-xs leading-5 text-white/40">{documentAnswer.message}</p>
+          {documentAnswer.evidence?.length > 0 && (
+            <div className="border-t border-white/10 pt-3 space-y-3">
+              <p className="text-xs font-semibold text-white/70">Evidence and source references</p>
+              {documentAnswer.evidence.map((item, index) => (
+                <div key={index} className="rounded-lg bg-black/10 p-3">
+                  <p className="text-sm leading-6 text-white/75">{item.sentence}</p>
+                  <p className="mt-2 text-[11px] text-emerald-200/80">{item.title}{item.page ? ` · Page ${item.page}` : ''}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </motion.section>
+      )}
+
+      {/* Retrieved passages */}
       <AnimatePresence>
         {searching && (
           <div className="space-y-3">
@@ -175,7 +216,7 @@ export default function SearchPage() {
         {results && !searching && (
           <motion.div className="space-y-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
             <div className="flex items-center justify-between">
-              <p className="text-xs text-white/40">{results.length} passages for {'\u201C'}<span className="text-white/70">{query}</span>{'\u201D'} &middot; {mode} search</p>
+              <p className="text-xs text-white/40">{results.length} retrieved passages for {'\u201C'}<span className="text-white/70">{query}</span>{'\u201D'} &middot; {mode} search</p>
               <button className="btn-ghost btn text-xs gap-1.5 py-1.5">
                 <Sliders size={12} /> Filters
               </button>

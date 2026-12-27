@@ -1,5 +1,5 @@
 from app.api.v1.routes.research_answer import _citation_source_map
-from app.services.remote_answer_service import validate_source_markers
+from app.services.remote_answer_service import validate_source_markers, select_synthesis_passages
 
 
 def test_invalid_source_markers_are_removed_and_valid_ones_preserved():
@@ -36,3 +36,61 @@ def test_citation_source_map_matches_only_readable_excerpt_markers():
         {"marker": "[S1]", "document_id": "doc-a", "title": "Book A", "page": 12},
         {"marker": "[S3]", "document_id": "doc-c", "title": "Report C", "page": 3},
     ]
+
+
+
+def test_named_document_passages_are_not_crowded_out_by_an_unrelated_book():
+    query = (
+        "What are the main contributions, methods, datasets, results, and "
+        "limitations in AntBox_JD_AI_Engineer_Intern?"
+    )
+    passages = [
+        {
+            "document_id": "money-game",
+            "title": "_OceanofPDF.com_The_Money_Game_-_Adam_Smith",
+            "page": page,
+            "score": 0.95,
+            "snippet": "A passage about market participants, Keynes, and stock options.",
+        }
+        for page in range(1, 25)
+    ]
+    passages.append({
+        "document_id": "antbox",
+        "title": "AntBox_JD_AI_Engineer_Intern",
+        "page": 1,
+        "score": 0.12,
+        "snippet": (
+            "Evals. Test cases built from real conversations, run on every change. "
+            "Prompts and tools. Trace review. Classification and extraction."
+        ),
+    })
+
+    selected = select_synthesis_passages(query, passages, limit=18)
+
+    assert selected
+    assert selected[0]["document_id"] == "antbox"
+    assert any(item["document_id"] == "antbox" for item in selected)
+    assert len(selected) <= 18
+
+
+def test_synthesis_selection_uses_query_terms_when_no_document_title_is_named():
+    passages = [
+        {
+            "document_id": "book",
+            "title": "The Money Game",
+            "score": 0.9,
+            "snippet": "Anecdotes about markets, investors, and stock prices.",
+        },
+        {
+            "document_id": "manual",
+            "title": "Operations Manual",
+            "score": 0.2,
+            "snippet": "The document describes database backup recovery procedures.",
+        },
+    ]
+
+    selected = select_synthesis_passages(
+        "Explain database backup recovery procedures", passages, limit=1
+    )
+
+    assert selected[0]["document_id"] == "manual"

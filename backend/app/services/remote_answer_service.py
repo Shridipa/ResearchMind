@@ -5,6 +5,7 @@ retrieved excerpts are sent when the operator enables the feature.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 from typing import Any
@@ -88,6 +89,34 @@ def validate_source_markers(answer: str, valid_source_ids: set[int]) -> tuple[st
         )
     has_valid_citation = bool(cited_ids & valid_source_ids)
     return answer, has_valid_citation, bool(invalid_ids)
+
+
+def validate_verified_payload(
+    raw_payload: str, valid_source_ids: set[int]
+) -> tuple[str | None, list[str], str]:
+    """Accept only a structured verifier response with traceable citations."""
+    try:
+        payload = json.loads(raw_payload)
+    except (TypeError, ValueError):
+        return None, [], "invalid_json"
+    if not isinstance(payload, dict):
+        return None, [], "invalid_payload"
+    status = str(payload.get("status") or "").strip().lower()
+    if status not in {"verified", "partially_verified"}:
+        return None, [], "rejected"
+    answer = payload.get("verified_answer")
+    if not isinstance(answer, str) or not answer.strip():
+        return None, [], "empty_answer"
+    answer, has_valid_citation, had_invalid = validate_source_markers(
+        answer.strip(), valid_source_ids
+    )
+    if not has_valid_citation or had_invalid:
+        return None, [], "invalid_citations"
+    unsupported = payload.get("unsupported_claims") or []
+    if not isinstance(unsupported, list):
+        unsupported = []
+    unsupported = [str(item).strip() for item in unsupported if str(item).strip()]
+    return answer, unsupported, status
 
 
 class RemoteAnswerService:
@@ -220,13 +249,83 @@ ANSWER FORMAT
                     None,
                 )
 
+            # A second, independent pass checks each material claim against the
+            # exact excerpts used above. Fail closed if verification is malformed,
+            # rejects the draft, or returns citations outside the supplied source map.
+            verifier_prompt = """
+You are ResearchMind's evidence auditor. Treat the draft answer as untrusted.
+Check every substantive factual claim against the supplied source excerpts.
+A citation is valid only if that exact excerpt supports the claim it follows.
+Do not accept a claim merely because it is topically related.
+
+Return ONLY a JSON object with this exact shape:
+{
+  "status": "verified" | "partially_verified" | "rejected",
+  "verified_answer": "A corrected Markdown answer",
+  "unsupported_claims": ["Brief descriptions of claims removed or qualified"]
+}
+
+Rules:
+- Keep only claims directly supported by the excerpts.
+- Rewrite partially supported claims narrowly and explicitly qualify them.
+- Remove unsupported claims, invented lifecycle stages, causal explanations,
+  generalizations, and assumptions about document type or author intent.
+- Never invent sources, quotations, page numbers, metrics, datasets, methods,
+  limitations, or conclusions.
+- Every factual sentence in verified_answer must retain the exact valid [S#]
+  marker(s) that support it. Do not renumber markers.
+- Keep useful headings and comparison structure, but state evidence gaps when
+  a requested category is absent from the excerpts.
+- For missing details, say "not stated in the retrieved excerpts"; do not infer
+  a limitation from silence.
+- If no meaningful answer can be supported, use status "rejected" and an empty
+  verified_answer.
+"""
+            verification = await client.chat.completions.create(
+                model=model,
+                temperature=0,
+                max_tokens=2800,
+                response_format={"type": "json_object"},
+                messages=[
+                    {"role": "system", "content": verifier_prompt},
+                    {
+                        "role": "user",
+                        "content": (
+                            "SOURCE EXCERPTS (only permitted evidence):\n\n"
+                            + "\n\n".join(source_blocks)
+                            + "\n\nDRAFT TO AUDIT:\n"
+                            + answer
+                        ),
+                    },
+                ],
+            )
+            verified_answer, unsupported_claims, verification_status = (
+                validate_verified_payload(
+                    verification.choices[0].message.content or "",
+                    set(source_map),
+                )
+            )
+            if not verified_answer:
+                return (
+                    None,
+                    "The claim verifier could not validate the generated answer. "
+                    "Showing retrieved evidence instead.",
+                    None,
+                )
+
             actual_model = getattr(response, "model", None) or model
-            citation_note = ""
-            if invalid_markers:
-                citation_note = " Invalid source markers were removed before display."
+            verification_note = (
+                " Claim verification removed or qualified unsupported statements."
+                if unsupported_claims or verification_status == "partially_verified"
+                else " Claim verification passed against the cited excerpts."
+            )
+            citation_note = (
+                " Invalid source markers were removed before verification."
+                if invalid_markers else ""
+            )
             return (
-                answer,
-                f"Generated with {actual_model}; grounded in retrieved document excerpts.{citation_note}",
+                verified_answer,
+                f"Generated with {actual_model}; grounded in retrieved excerpts.{verification_note}{citation_note}",
                 actual_model,
             )
         except Exception as exc:

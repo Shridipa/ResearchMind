@@ -25,4 +25,7 @@ if os.getenv("RESEARCHMIND_LITE_MODE", "false").lower() != "true":
 else:
     logger.info("Lite deployment: optional legacy ML routes are disabled")
 
+from app.api.v1.routes import research_answer
+
 api_router.include_router(enterprise_router, tags=["Enterprise"])
+api_router.include_router(research_answer.router, prefix="/research", tags=["Research"])

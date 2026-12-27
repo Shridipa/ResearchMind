@@ -1,10 +1,10 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { Search, FileText, Sliders, Clock, GitCompareArrows } from 'lucide-react'
+import { Search, FileText, Sliders, Clock, GitCompareArrows, Globe2, ExternalLink, BookOpen } from 'lucide-react'
 import AnswerMarkdown from '@/components/search/AnswerMarkdown'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAppStore, DEMO_WORKSPACE_ID } from '@/store/appStore'
-import { answerFromDocuments, compareDocuments, getDocuments, getResearchModelStatus, type DocumentAnswer, type DocumentComparison, type DocumentItem, type ResearchModelStatus, type SearchResult } from '@/lib/enterprise-api'
+import { answerFromDocuments, compareDocuments, discoverExternalResearch, getDocuments, getResearchModelStatus, type DocumentAnswer, type DocumentComparison, type DocumentItem, type ExternalResearchWork, type ResearchModelStatus, type SearchResult } from '@/lib/enterprise-api'
 
 const recentSearches = ['transformer attention mechanisms', 'AI adoption trends', 'market analysis']
 
@@ -56,6 +56,8 @@ export default function SearchPage() {
   const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>([])
   const [comparison, setComparison] = useState<DocumentComparison | null>(null)
   const [comparing, setComparing] = useState(false)
+  const [discoveryResults, setDiscoveryResults] = useState<ExternalResearchWork[] | null>(null)
+  const [discovering, setDiscovering] = useState(false)
   const matchedSourceCount = results
     ? new Set(results.map(result => result.document_id ?? result.file_name)).size
     : 0
@@ -123,6 +125,21 @@ export default function SearchPage() {
       .finally(() => { if (active) setSearching(false) })
     return () => { active = false }
   }, [accessToken, wsId, addNotification])
+
+  const handleDiscover = async () => {
+    if (!accessToken || query.trim().length < 3) return
+    setDiscovering(true)
+    setDiscoveryResults(null)
+    try {
+      const response = await discoverExternalResearch(accessToken, query.trim(), 8)
+      setDiscoveryResults(response.results)
+      if (response.results.length === 0) addNotification({ type: 'info', title: 'No external papers found', message: 'Try a broader topic or different keywords.' })
+    } catch {
+      addNotification({ type: 'error', title: 'Research discovery unavailable', message: 'External scholarly search could not be reached. Your uploaded-document search is unaffected.' })
+    } finally {
+      setDiscovering(false)
+    }
+  }
 
   const handleSearch = async () => {
     if (!query.trim() || !accessToken) return
@@ -209,6 +226,51 @@ export default function SearchPage() {
           {mode === 'keyword' && 'Keyword: BM25 ranking \u2014 fastest mode, best for exact term matches'}
         </p>
       </motion.div>
+
+      <section className="card space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-sky-300"><Globe2 size={14} /> Research Radar · External discovery</p>
+            <p className="mt-1 text-xs leading-5 text-white/45">Find scholarly work beyond your uploads. External records stay separate from your document evidence and citations.</p>
+          </div>
+          <button onClick={handleDiscover} disabled={discovering || query.trim().length < 3} className="btn btn-primary shrink-0 px-4">
+            <BookOpen size={14} /> {discovering ? 'Discovering…' : 'Find related research'}
+          </button>
+        </div>
+        <p className="text-[10px] text-white/30">Powered by OpenAlex · Free public scholarly metadata · No extra API key required</p>
+        {discovering && <p className="text-xs text-sky-200/70">Searching scholarly records…</p>}
+        {discoveryResults && (
+          <div className="space-y-3 border-t border-white/10 pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-white/75">{discoveryResults.length} external scholarly records</p>
+              <span className="rounded-full border border-sky-300/20 px-2 py-1 text-[10px] text-sky-200">External metadata · OpenAlex</span>
+            </div>
+            {discoveryResults.length === 0 ? <p className="text-xs text-white/45">No matching records were returned. Try broader terms.</p> : discoveryResults.map((work, index) => (
+              <article key={work.id || work.doi || index} className="rounded-xl border border-white/8 bg-black/10 p-3">
+                <div className="flex flex-wrap items-center gap-2 text-[10px] text-white/35">
+                  <span>{work.year ?? 'Year unavailable'}</span>
+                  {work.venue && <><span>·</span><span>{work.venue}</span></>}
+                  {work.type && <><span>·</span><span className="capitalize">{work.type.replaceAll('_', ' ')}</span></>}
+                </div>
+                <h3 className="mt-1 text-sm font-semibold leading-5 text-white/90">{work.title}</h3>
+                {work.authors.length > 0 && <p className="mt-1 text-[11px] text-white/45">{work.authors.join(', ')}</p>}
+                {work.abstract && <p className="mt-2 text-xs leading-5 text-white/55 line-clamp-4">{work.abstract}</p>}
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-white/5 px-2 py-1 text-[10px] text-white/45">{work.cited_by_count.toLocaleString()} citations</span>
+                  {work.is_open_access && <span className="rounded-full bg-emerald-400/10 px-2 py-1 text-[10px] text-emerald-200">Open access</span>}
+                  {work.topics.slice(0, 2).map(topic => <span key={topic} className="rounded-full bg-white/5 px-2 py-1 text-[10px] text-white/40">{topic}</span>)}
+                </div>
+                <div className="mt-3 flex flex-wrap gap-3 text-xs">
+                  {work.open_access_url && <a href={work.open_access_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-emerald-200 hover:text-emerald-100"><BookOpen size={12} /> Read open-access version <ExternalLink size={10} /></a>}
+                  {work.landing_page_url && <a href={work.landing_page_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sky-200 hover:text-sky-100">Publisher / repository <ExternalLink size={10} /></a>}
+                  {work.doi && <a href={work.doi} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-white/45 hover:text-white/75">DOI <ExternalLink size={10} /></a>}
+                </div>
+              </article>
+            ))}
+            <p className="text-[10px] leading-4 text-amber-100/50">Citation counts and metadata may be incomplete or change over time. They are discovery signals, not quality guarantees.</p>
+          </div>
+        )}
+      </section>
 
       <section className="card space-y-3">
         <div className="flex items-center justify-between gap-3">

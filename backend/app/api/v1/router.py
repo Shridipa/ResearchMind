@@ -4,7 +4,7 @@ import os
 from fastapi import APIRouter
 
 from app.api.v1.enterprise_routes import router as enterprise_router
-from app.api.v1.routes import research_answer
+from app.api.v1.routes import research_answer, research_discovery
 
 logger = logging.getLogger(__name__)
 api_router = APIRouter()
@@ -28,3 +28,4 @@ else:
 
 api_router.include_router(enterprise_router, tags=["Enterprise"])
 api_router.include_router(research_answer.router, prefix="/research", tags=["Research"])
+api_router.include_router(research_discovery.router, prefix="/research", tags=["Research"])

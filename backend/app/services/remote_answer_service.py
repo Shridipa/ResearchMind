@@ -57,9 +57,7 @@ def select_synthesis_passages(
 
     scored = []
     for index, passage in enumerate(passages):
-        title = str(
-            passage.get("title") or passage.get("file_name") or "Uploaded document"
-        )
+        title = str(passage.get("title") or passage.get("file_name") or "Uploaded document")
         title_terms = terms(title)
         snippet_terms = terms(str(passage.get("snippet") or ""))
         title_overlap = len(query_terms & title_terms)
@@ -69,10 +67,38 @@ def select_synthesis_passages(
         title_boost = 12.0 * title_coverage if title_overlap and title_coverage >= 0.5 else 0.0
         retrieval_score = min(max(float(passage.get("score") or 0.0), 0.0), 1.0)
         relevance = title_boost + 3.0 * text_coverage + 0.15 * retrieval_score
-        scored.append((relevance, -index, passage))
+        scored.append({"relevance": relevance, "index": index, "passage": passage, "terms": snippet_terms})
 
-    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
-    return [item[2] for item in scored[:limit]]
+    # Greedy maximal-marginal-relevance selection keeps the context focused
+    # while avoiding eight near-duplicate chunks from the same page/theme.
+    selected = []
+    selected_terms = []
+    selected_pages = set()
+    while scored and len(selected) < limit:
+        best_position = 0
+        best_value = float("-inf")
+        for position, candidate in enumerate(scored):
+            candidate_terms = candidate["terms"]
+            redundancy = 0.0
+            if selected_terms and candidate_terms:
+                overlaps = [
+                    len(candidate_terms & prior) / max(len(candidate_terms | prior), 1)
+                    for prior in selected_terms
+                ]
+                redundancy = max(overlaps, default=0.0)
+            page = candidate["passage"].get("page")
+            repeated_page_penalty = 0.25 if page is not None and page in selected_pages else 0.0
+            value = candidate["relevance"] - 1.15 * redundancy - repeated_page_penalty
+            if value > best_value:
+                best_value = value
+                best_position = position
+        chosen = scored.pop(best_position)
+        selected.append(chosen["passage"])
+        selected_terms.append(chosen["terms"])
+        page = chosen["passage"].get("page")
+        if page is not None:
+            selected_pages.add(page)
+    return selected
 
 
 def validate_source_markers(answer: str, valid_source_ids: set[int]) -> tuple[str, bool, bool]:

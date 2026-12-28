@@ -59,7 +59,7 @@ def _build_retrieval_queries(query: str) -> list[str]:
 def _citation_source_map(passages: list[dict]) -> list[dict]:
     """Return the exact excerpt-to-source mapping used by remote synthesis."""
     sources = []
-    for index, passage in enumerate(passages[:12], start=1):
+    for index, passage in enumerate(passages[:8], start=1):
         if not (passage.get("snippet") or "").strip():
             continue
         sources.append({
@@ -204,7 +204,7 @@ async def research_answer(
     evidence = _answer_sentences(query, passages)
     # Search can return many passages from a highly ranked but unrelated source.
     # Select the most query-relevant excerpts before the 18-passage model limit.
-    synthesis_passages = select_synthesis_passages(query, passages, limit=8)
+    synthesis_passages = select_synthesis_passages(query, passages, limit=6)
     citation_sources = _citation_source_map(synthesis_passages)
     generated_answer, generation_message, actual_answer_model = await remote_answer_service.generate(
         query, synthesis_passages
@@ -303,7 +303,7 @@ async def compare_documents(
             # Keep the remote synthesis context balanced across sources. The
             # answer service accepts at most 18 excerpts; two per selected source
             # guarantees representation for all eight allowed documents.
-            combined_passages.extend(source_passages[:2])
+            combined_passages.extend(source_passages[:1])
 
     if len(per_source) < 2:
         return {

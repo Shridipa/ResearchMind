@@ -133,3 +133,42 @@ def test_verified_payload_fails_closed_on_malformed_or_rejected_output():
     assert validate_verified_payload("not json", {1}) == (None, [], "invalid_json")
     raw = '{"status":"rejected","verified_answer":"","unsupported_claims":[]}'
     assert validate_verified_payload(raw, {1}) == (None, [], "rejected")
+
+
+
+def test_synthesis_selection_caps_context_and_prefers_distinct_pages():
+    passages = [
+        {
+            "document_id": "book",
+            "title": "The Money Game",
+            "page": page,
+            "score": 0.8,
+            "snippet": (
+                "Investor psychology and market speculation shape decisions. "
+                "Crowd behaviour can amplify market movements."
+                if page < 4 else
+                "Pension funds and institutional investors influence the stock market."
+            ),
+        }
+        for page in range(1, 16)
+    ]
+
+    selected = select_synthesis_passages(
+        "Explain the key concepts and themes in this book", passages, limit=8
+    )
+
+    assert len(selected) == 8
+    assert len({item["page"] for item in selected}) == 8
+    assert any("Pension funds" in item["snippet"] for item in selected)
+
+
+def test_broad_key_concepts_prompt_expands_into_thematic_retrieval():
+    from app.api.v1.routes.research_answer import _build_retrieval_queries
+
+    queries = _build_retrieval_queries(
+        "Explain the key concepts covered in my documents"
+    )
+
+    assert len(queries) >= 4
+    assert any("major themes" in query for query in queries)
+    assert any("examples" in query for query in queries)

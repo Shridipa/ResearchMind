@@ -38,7 +38,7 @@ def _build_retrieval_queries(query: str) -> list[str]:
     """Expand broad document-analysis questions into focused evidence searches."""
     normalized = query.lower()
     broad_signals = (
-        "main contributions", "main argument", "key points", "overview",
+        "main contributions", "main argument", "key points", "key concepts", "main ideas", "overview", "covered in my documents",
         "summarise", "summarize", "analyze", "analyse", "comprehensive",
         "methods", "datasets", "results", "limitations", "themes",
     )
@@ -48,9 +48,9 @@ def _build_retrieval_queries(query: str) -> list[str]:
     # Keep expansions document-neutral. Paper-specific terms such as datasets and
     # experiments often pollute retrieval for books, manuals, and narrative reports.
     facets = [
-        "central argument thesis purpose and key claims",
-        "major themes key concepts and recurring ideas",
-        "examples case studies events and supporting evidence",
+        "central argument purpose and key claims",
+        "major themes key concepts recurring ideas and definitions",
+        "important examples cases and evidence that explain each theme",
         "conclusions implications caveats and unanswered questions",
     ]
     return [query] + [f"{query} {facet}" for facet in facets]
@@ -59,7 +59,7 @@ def _build_retrieval_queries(query: str) -> list[str]:
 def _citation_source_map(passages: list[dict]) -> list[dict]:
     """Return the exact excerpt-to-source mapping used by remote synthesis."""
     sources = []
-    for index, passage in enumerate(passages[:18], start=1):
+    for index, passage in enumerate(passages[:8], start=1):
         if not (passage.get("snippet") or "").strip():
             continue
         sources.append({
@@ -204,7 +204,7 @@ async def research_answer(
     evidence = _answer_sentences(query, passages)
     # Search can return many passages from a highly ranked but unrelated source.
     # Select the most query-relevant excerpts before the 18-passage model limit.
-    synthesis_passages = select_synthesis_passages(query, passages, limit=18)
+    synthesis_passages = select_synthesis_passages(query, passages, limit=6)
     citation_sources = _citation_source_map(synthesis_passages)
     generated_answer, generation_message, actual_answer_model = await remote_answer_service.generate(
         query, synthesis_passages
@@ -303,7 +303,7 @@ async def compare_documents(
             # Keep the remote synthesis context balanced across sources. The
             # answer service accepts at most 18 excerpts; two per selected source
             # guarantees representation for all eight allowed documents.
-            combined_passages.extend(source_passages[:2])
+            combined_passages.extend(source_passages[:1])
 
     if len(per_source) < 2:
         return {

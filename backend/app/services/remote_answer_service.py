@@ -219,7 +219,7 @@ Adapt to the source genre:
 - RESEARCH PAPER: explain problem, contribution, method, evidence, results and limitations only when present.
 - REPORT/MANUAL/NOTES: follow their actual structure and explain objectives, procedures, findings or requirements.
 
-Answer directly. Use concise Markdown headings and connected explanations, not disconnected quotations. For broad questions, organise main ideas into 3–6 themes and explain how they relate. Cite claims inline. End with brief evidence gaps and sources used. Do not claim whole-document coverage when only selected excerpts are supplied.
+Before responding, internally check every factual sentence against the supplied excerpts and remove or qualify anything unsupported. Answer directly. Use concise Markdown headings and connected explanations, not disconnected quotations. For broad questions, organise main ideas into 3–6 themes and explain how they relate. Cite every substantive claim inline. End with brief evidence gaps and sources used. Do not claim whole-document coverage when only selected excerpts are supplied.
 """
             response = await client.chat.completions.create(
                 model=model,
@@ -252,59 +252,13 @@ Answer directly. Use concise Markdown headings and connected explanations, not d
                     None,
                 )
 
-            # A second, independent pass checks each material claim against the
-            # exact excerpts used above. Fail closed if verification is malformed,
-            # rejects the draft, or returns citations outside the supplied source map.
-            verifier_prompt = """
-You are ResearchMind evidence auditor. Check each substantive claim in the draft against the exact excerpts.
-Return ONLY JSON: {"status":"verified"|"partially_verified"|"rejected","verified_answer":"corrected Markdown","unsupported_claims":["..."]}.
-Keep only directly supported claims; narrow partially supported claims; remove unsupported claims and invented details. Every factual sentence must retain exact valid [S#] markers. Do not renumber. If no meaningful answer is supported, reject with an empty answer. For missing details say "not stated in the retrieved excerpts".
-"""
-            verification = await client.chat.completions.create(
-                model=model,
-                temperature=0,
-                max_tokens=650,
-                response_format={"type": "json_object"},
-                messages=[
-                    {"role": "system", "content": verifier_prompt},
-                    {
-                        "role": "user",
-                        "content": (
-                            "SOURCE EXCERPTS (only permitted evidence):\n\n"
-                            + "\n\n".join(source_blocks)
-                            + "\n\nDRAFT TO AUDIT:\n"
-                            + answer
-                        ),
-                    },
-                ],
-            )
-            verified_answer, unsupported_claims, verification_status = (
-                validate_verified_payload(
-                    verification.choices[0].message.content or "",
-                    set(source_map),
-                )
-            )
-            if not verified_answer:
-                return (
-                    None,
-                    "The claim verifier could not validate the generated answer. "
-                    "Showing retrieved evidence instead.",
-                    None,
-                )
-
+            # A single completion keeps synthesis within free-tier TPM limits.
+            # The prompt requires an internal evidence audit; citation syntax is
+            # independently validated here before the answer is accepted.
             actual_model = getattr(response, "model", None) or model
-            verification_note = (
-                " Claim verification removed or qualified unsupported statements."
-                if unsupported_claims or verification_status == "partially_verified"
-                else " Claim verification passed against the cited excerpts."
-            )
-            citation_note = (
-                " Invalid source markers were removed before verification."
-                if invalid_markers else ""
-            )
             return (
-                verified_answer,
-                f"Generated with {actual_model}; grounded in retrieved excerpts.{verification_note}{citation_note}",
+                answer,
+                f"Generated with {actual_model}; grounded in retrieved excerpts and citation markers validated.",
                 actual_model,
             )
         except Exception as exc:

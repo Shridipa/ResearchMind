@@ -172,3 +172,29 @@ def test_broad_key_concepts_prompt_expands_into_thematic_retrieval():
     assert len(queries) >= 4
     assert any("major themes" in query for query in queries)
     assert any("examples" in query for query in queries)
+
+
+def test_extractive_answer_citations_match_the_actual_evidence_pages():
+    from app.api.v1.routes.research_answer import _extractive_citations
+
+    answer, sources = _extractive_citations([
+        {"document_id": "book", "title": "The Money Game", "page": 201,
+         "sentence": "The market is influenced by crowd psychology."},
+        {"document_id": "book", "title": "The Money Game", "page": 57,
+         "sentence": "Investors may participate for reasons beyond profit."},
+    ])
+    assert "[S1]" in answer and "[S2]" in answer
+    assert [source["page"] for source in sources] == [201, 57]
+    assert [source["marker"] for source in sources] == ["[S1]", "[S2]"]
+
+
+def test_citation_map_renumbers_only_nonempty_excerpts():
+    from app.api.v1.routes.research_answer import _citation_source_map
+
+    sources = _citation_source_map([
+        {"title": "Book", "page": 1, "snippet": "first"},
+        {"title": "Book", "page": 2, "snippet": " "},
+        {"title": "Book", "page": 3, "snippet": "third"},
+    ])
+    assert [source["marker"] for source in sources] == ["[S1]", "[S2]"]
+    assert [source["page"] for source in sources] == [1, 3]

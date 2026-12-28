@@ -59,11 +59,11 @@ def _build_retrieval_queries(query: str) -> list[str]:
 def _citation_source_map(passages: list[dict]) -> list[dict]:
     """Map citation markers to the exact excerpts shown to the answer model."""
     sources = []
-    for passage in passages[:8]:
+    for index, passage in enumerate(passages[:8], start=1):
         if not (passage.get("snippet") or "").strip():
             continue
         sources.append({
-            "marker": f"[S{len(sources) + 1}]",
+            "marker": f"[S{index}]",
             "document_id": passage.get("document_id"),
             "title": passage.get("title") or passage.get("file_name") or "Uploaded document",
             "page": passage.get("page"),

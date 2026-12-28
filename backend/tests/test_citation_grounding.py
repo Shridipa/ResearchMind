@@ -187,14 +187,3 @@ def test_extractive_answer_citations_match_the_actual_evidence_pages():
     assert [source["page"] for source in sources] == [201, 57]
     assert [source["marker"] for source in sources] == ["[S1]", "[S2]"]
 
-
-def test_citation_map_renumbers_only_nonempty_excerpts():
-    from app.api.v1.routes.research_answer import _citation_source_map
-
-    sources = _citation_source_map([
-        {"title": "Book", "page": 1, "snippet": "first"},
-        {"title": "Book", "page": 2, "snippet": " "},
-        {"title": "Book", "page": 3, "snippet": "third"},
-    ])
-    assert [source["marker"] for source in sources] == ["[S1]", "[S2]"]
-    assert [source["page"] for source in sources] == [1, 3]

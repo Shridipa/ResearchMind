@@ -57,18 +57,34 @@ def _build_retrieval_queries(query: str) -> list[str]:
 
 
 def _citation_source_map(passages: list[dict]) -> list[dict]:
-    """Return the exact excerpt-to-source mapping used by remote synthesis."""
+    """Map citation markers to the exact excerpts shown to the answer model."""
     sources = []
-    for index, passage in enumerate(passages[:8], start=1):
+    for passage in passages[:8]:
         if not (passage.get("snippet") or "").strip():
             continue
         sources.append({
-            "marker": f"[S{index}]",
+            "marker": f"[S{len(sources) + 1}]",
             "document_id": passage.get("document_id"),
             "title": passage.get("title") or passage.get("file_name") or "Uploaded document",
             "page": passage.get("page"),
         })
     return sources
+
+
+def _extractive_citations(evidence: list[dict]) -> tuple[str, list[dict]]:
+    """Build an extractive answer whose citation key matches every quoted sentence."""
+    lines = ["Key evidence retrieved from your uploaded documents:"]
+    sources = []
+    for item in evidence:
+        marker = f"[S{len(sources) + 1}]"
+        lines.append(f'• “{item["sentence"]}” {marker}')
+        sources.append({
+            "marker": marker,
+            "document_id": item.get("document_id"),
+            "title": item.get("title") or "Uploaded document",
+            "page": item.get("page"),
+        })
+    return "\n\n".join(lines), sources
 
 
 def _answer_provider_status() -> tuple[str, str, bool, bool]:
@@ -215,14 +231,7 @@ async def research_answer(
         answer_model = actual_answer_model
         message = generation_message
     else:
-        answer_lines = ["Key evidence retrieved from your uploaded documents:"]
-        for item in evidence:
-            citation = (
-                f'{item["title"]}, p. {item["page"]}'
-                if item.get("page") else item["title"]
-            )
-            answer_lines.append(f'• “{item["sentence"]}” ({citation})')
-        answer = "\n\n".join(answer_lines) if evidence else ""
+        answer, citation_sources = _extractive_citations(evidence)
         answer_type = "extractive"
         answer_model = None
         message = generation_message

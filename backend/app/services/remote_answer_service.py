@@ -198,11 +198,11 @@ class RemoteAnswerService:
             )
             source_blocks = []
             source_map: dict[int, str] = {}
-            for index, passage in enumerate(passages[:12], start=1):
+            for index, passage in enumerate(passages[:8], start=1):
                 title = passage.get("title") or passage.get("file_name") or "Uploaded document"
                 page = passage.get("page")
                 citation = f"{title}, page {page}" if page else title
-                excerpt = (passage.get("snippet") or "").strip()[:650]
+                excerpt = (passage.get("snippet") or "").strip()[:500]
                 if excerpt:
                     source_map[index] = citation
                     source_blocks.append(f"[S{index}] {citation}\n{excerpt}")
@@ -224,7 +224,7 @@ Answer directly. Use concise Markdown headings and connected explanations, not d
             response = await client.chat.completions.create(
                 model=model,
                 temperature=0.15,
-                max_tokens=1100,
+                max_tokens=800,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {
@@ -263,7 +263,7 @@ Keep only directly supported claims; narrow partially supported claims; remove u
             verification = await client.chat.completions.create(
                 model=model,
                 temperature=0,
-                max_tokens=900,
+                max_tokens=650,
                 response_format={"type": "json_object"},
                 messages=[
                     {"role": "system", "content": verifier_prompt},
